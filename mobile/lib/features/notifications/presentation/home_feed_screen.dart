@@ -175,7 +175,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final studentId = ref.read(authControllerProvider).session?.studentCode ?? '';
     if (studentId.isEmpty) return;
 
-    final category = ref.read(selectedCategoryProvider);
+    final selectedSources = ref.read(selectedSourcesProvider);
     final readStatus = ref.read(readStatusFilterProvider);
     final readStatusParam = switch (readStatus) {
       ReadStatusFilter.all => 'ALL',
@@ -188,7 +188,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
       final nextPage = _loadedPage + 1;
       final pageRes = await ref.read(notificationRepositoryProvider).fetchNotifications(
             studentId: studentId,
-            sourceChannel: category == 'ALL' ? null : category,
+            sourceChannel:
+                selectedSources.isEmpty ? null : selectedSources.join(','),
             readStatus: readStatusParam,
             page: nextPage,
             limit: 20,
@@ -291,7 +292,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedCategory = ref.watch(selectedCategoryProvider);
+    final selectedSources = ref.watch(selectedSourcesProvider);
     final selectedTopics = ref.watch(selectedTopicCategoriesProvider);
     final readStatusFilter = ref.watch(readStatusFilterProvider);
     final courseFilter = ref.watch(selectedCourseFilterProvider);
@@ -325,9 +326,9 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
             const SizedBox(height: 12),
           ],
 
-          // 2. SINGLE-ROW COMPACT FILTER BAR (Source Rail + Unified Filter Funnel)
+          // 2. SINGLE-ROW COMPACT FILTER BAR (Tất cả + Multi-Select Source Picker + Filter Funnel)
           _buildSingleRowFilterBar(
-            selectedCategory: selectedCategory,
+            selectedSources: selectedSources,
             selectedTopics: selectedTopics,
             readStatusFilter: readStatusFilter,
             unreadCount: unreadCount,
@@ -390,7 +391,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                   actionLabel: 'Xem tất cả thông báo',
                   onAction: () {
                     setState(_resetPagination);
-                    ref.read(selectedCategoryProvider.notifier).setCategory('ALL');
+                    ref.read(selectedSourcesProvider.notifier).clear();
                     ref.read(selectedTopicCategoriesProvider.notifier).clear();
                     ref.read(selectedCourseFilterProvider.notifier).clear();
                     ref.read(readStatusFilterProvider.notifier).setFilter(ReadStatusFilter.all);
@@ -556,8 +557,33 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     );
   }
 
+  String _resolveSourceButtonLabel(Set<String> selectedSources) {
+    if (selectedSources.isEmpty) {
+      return 'Chọn nguồn';
+    }
+    if (selectedSources.length == 1) {
+      final code = selectedSources.first;
+      for (final ch in _channelFilters) {
+        if (ch['code'] == code) return ch['label'] ?? code;
+      }
+      for (final page in _customFollowedPages) {
+        final pageCode =
+            (page['channel_code']?.toString().isNotEmpty == true)
+                ? page['channel_code'].toString()
+                : (page['page_url']?.toString() ?? '');
+        if (pageCode == code ||
+            page['page_url']?.toString() == code ||
+            page['channel_code']?.toString() == code) {
+          return '🔵 ${page['page_name'] ?? 'Fanpage'}';
+        }
+      }
+      return code;
+    }
+    return 'Nguồn tin (${selectedSources.length})';
+  }
+
   Widget _buildSingleRowFilterBar({
-    required String selectedCategory,
+    required Set<String> selectedSources,
     required Set<String> selectedTopics,
     required ReadStatusFilter readStatusFilter,
     required int unreadCount,
@@ -566,200 +592,170 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final activeFilterCount = (readStatusFilter != ReadStatusFilter.all ? 1 : 0) +
         selectedTopics.length +
         (courseFilter != null ? 1 : 0);
+    final isAllSelected = selectedSources.isEmpty;
+    final hasSourcesSelected = selectedSources.isNotEmpty;
 
     return Row(
       children: [
-        // 1. Horizontal Source Chip Rail
+        // Left: "Tất cả" + Multi-Select Source Picker Pill
         Expanded(
-          child: SizedBox(
-            height: 36,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: [
-                  ..._channelFilters.map((ch) {
-                    final isSelected = selectedCategory == ch['code'];
-                    final isAll = ch['code'] == 'ALL';
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6.0),
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(_resetPagination);
-                          ref
-                              .read(selectedCategoryProvider.notifier)
-                              .setCategory(ch['code']!);
-                        },
+          child: Row(
+            children: [
+              // 1. "Tất cả" quick reset pill
+              GestureDetector(
+                onTap: () {
+                  if (isAllSelected) return;
+                  setState(_resetPagination);
+                  ref.read(selectedSourcesProvider.notifier).clear();
+                },
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  decoration: BoxDecoration(
+                    color: isAllSelected
+                        ? WarmPearlColors.appleBlue
+                        : WarmPearlColors.contentCardBg,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: isAllSelected
+                          ? WarmPearlColors.appleBlue
+                          : WarmPearlColors.outerHairline,
+                    ),
+                    boxShadow: WarmPearlShadows.glassSm,
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '🌟 Tất cả',
+                        style: TextStyle(
+                          fontFamily: WarmPearlTypography.bodyFont,
+                          fontSize: 12.5,
+                          fontWeight:
+                              isAllSelected ? FontWeight.w700 : FontWeight.w600,
+                          color: isAllSelected
+                              ? Colors.white
+                              : WarmPearlColors.inkSecondary,
+                        ),
+                      ),
+                      if (unreadCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isAllSelected
+                                ? Colors.white.withValues(alpha: 0.24)
+                                : WarmPearlColors.appleBlueSoft,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            unreadCount > 99 ? '99+' : '$unreadCount',
+                            style: TextStyle(
+                              fontFamily: WarmPearlTypography.displayFont,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: isAllSelected
+                                  ? Colors.white
+                                  : WarmPearlColors.appleBlue,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // 2. Multi-Select Source Picker Pill (Lớp chọn nguồn + Theo dõi Fanpage)
+              Flexible(
+                child: GestureDetector(
+                  onTap: () => _openSourcePickerSheet(context),
+                  child: Container(
+                    height: 36,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: WarmPearlShadows.glassSm,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                         child: Container(
-                          height: 34,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? WarmPearlColors.appleBlue
-                                : WarmPearlColors.contentCardBg,
+                            color: hasSourcesSelected
+                                ? WarmPearlColors.appleBlueSoft
+                                : const Color(0xBFFFFFFF),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: isSelected
-                                  ? WarmPearlColors.appleBlue
+                              color: hasSourcesSelected
+                                  ? WarmPearlColors.appleBlueBorder
                                   : WarmPearlColors.outerHairline,
                             ),
-                            boxShadow: WarmPearlShadows.glassSm,
                           ),
-                          alignment: Alignment.center,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                ch['label']!,
-                                style: TextStyle(
-                                  fontFamily: WarmPearlTypography.bodyFont,
-                                  fontSize: 12,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSelected
-                                      ? Colors.white
-                                      : WarmPearlColors.inkSecondary,
+                              Icon(
+                                Icons.layers_outlined,
+                                size: 15,
+                                color: hasSourcesSelected
+                                    ? WarmPearlColors.appleBlue
+                                    : WarmPearlColors.inkSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  _resolveSourceButtonLabel(selectedSources),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: WarmPearlTypography.bodyFont,
+                                    fontSize: 12.5,
+                                    fontWeight: hasSourcesSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: hasSourcesSelected
+                                        ? WarmPearlColors.appleBlue
+                                        : WarmPearlColors.inkPrimary,
+                                  ),
                                 ),
                               ),
-                              if (isAll && unreadCount > 0) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? Colors.white.withValues(alpha: 0.24)
-                                        : WarmPearlColors.appleBlueSoft,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    unreadCount > 99 ? '99+' : '$unreadCount',
-                                    style: TextStyle(
-                                      fontFamily:
-                                          WarmPearlTypography.displayFont,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      color: isSelected
-                                          ? Colors.white
-                                          : WarmPearlColors.appleBlue,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 16,
+                                color: hasSourcesSelected
+                                    ? WarmPearlColors.appleBlue
+                                    : WarmPearlColors.inkMuted,
+                              ),
                             ],
                           ),
                         ),
                       ),
-                    );
-                  }),
-
-                  // Custom Followed Fanpages
-                  ..._customFollowedPages.map((page) {
-                    final pageCode =
-                        (page['channel_code']?.toString().isNotEmpty == true)
-                            ? page['channel_code'].toString()
-                            : (page['page_url']?.toString() ?? '');
-                    final pageName =
-                        page['page_name']?.toString() ?? 'Fanpage';
-                    final isSelected = selectedCategory == pageCode ||
-                        selectedCategory == page['page_url']?.toString() ||
-                        selectedCategory == page['channel_code']?.toString();
-
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6.0),
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(_resetPagination);
-                          ref
-                              .read(selectedCategoryProvider.notifier)
-                              .setCategory(pageCode);
-                        },
-                        child: Container(
-                          height: 34,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? WarmPearlColors.fbBlue
-                                : WarmPearlColors.contentCardBg,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: isSelected
-                                  ? WarmPearlColors.fbBlue
-                                  : WarmPearlColors.outerHairline,
-                            ),
-                            boxShadow: WarmPearlShadows.glassSm,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '🔵 $pageName',
-                            style: TextStyle(
-                              fontFamily: WarmPearlTypography.bodyFont,
-                              fontSize: 12,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: isSelected
-                                  ? Colors.white
-                                  : WarmPearlColors.fbBlue,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-
-                  // + Theo dõi Fanpage Pill
-                  GestureDetector(
-                    onTap: () => showFollowFanpageSheet(context),
-                    child: Container(
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: WarmPearlColors.fbPillBg,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: WarmPearlColors.fbPillBorder),
-                      ),
-                      alignment: Alignment.center,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(
-                            Icons.add_rounded,
-                            size: 15,
-                            color: WarmPearlColors.fbBlue,
-                          ),
-                          SizedBox(width: 3),
-                          Text(
-                            'Fanpage',
-                            style: TextStyle(
-                              fontFamily: WarmPearlTypography.bodyFont,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: WarmPearlColors.fbBlue,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
 
         const SizedBox(width: 8),
 
-        // 2. Right Pinned Unified Filter Funnel Button
+        // 3. Right Pinned Unified Filter Funnel Button
         Tooltip(
           message: 'Bộ lọc nâng cao (Trạng thái & Loại tin)',
           child: GestureDetector(
             onTap: () => _openFilterSheet(context),
             child: Container(
-              height: 34,
+              height: 36,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
                 boxShadow: WarmPearlShadows.glassSm,
@@ -814,6 +810,404 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _openSourcePickerSheet(BuildContext context) {
+    final schoolChannels =
+        _channelFilters.where((ch) => ch['code'] != 'ALL').toList();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Consumer(
+              builder: (context, sheetRef, _) {
+                final selectedSources = sheetRef.watch(selectedSourcesProvider);
+                final maxSheetHeight = MediaQuery.of(context).size.height * 0.78;
+
+            return ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: WarmPearlBlurs.sheet,
+                  sigmaY: WarmPearlBlurs.sheet,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxSheetHeight),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+                    decoration: const BoxDecoration(
+                      color: WarmPearlColors.sheetBg,
+                      borderRadius:
+                          BorderRadius.vertical(top: Radius.circular(28)),
+                      border: Border(
+                        top: BorderSide(color: WarmPearlColors.outerHairline),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 38,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: WarmPearlColors.sheetHandle,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: const [
+                                  Text(
+                                    'Chọn nguồn thông báo',
+                                    style: TextStyle(
+                                      fontFamily:
+                                          WarmPearlTypography.displayFont,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: WarmPearlColors.inkPrimary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Có thể chọn nhiều nguồn cùng lúc',
+                                    style: TextStyle(
+                                      fontFamily: WarmPearlTypography.bodyFont,
+                                      fontSize: 12,
+                                      color: WarmPearlColors.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (selectedSources.isNotEmpty)
+                              GestureDetector(
+                                onTap: () {
+                                  setState(_resetPagination);
+                                  sheetRef
+                                      .read(selectedSourcesProvider.notifier)
+                                      .clear();
+                                },
+                                child: Text(
+                                  'Chọn tất cả (${selectedSources.length})',
+                                  style: const TextStyle(
+                                    fontFamily: WarmPearlTypography.displayFont,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: WarmPearlColors.appleBlue,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        Flexible(
+                          child: SingleChildScrollView(
+                            physics: const BouncingScrollPhysics(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Cổng sv.dut.udn.vn & Kênh mặc định',
+                                  style: TextStyle(
+                                    fontFamily: WarmPearlTypography.displayFont,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: WarmPearlColors.inkSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: schoolChannels.map((ch) {
+                                    final code = ch['code']!;
+                                    final isSelected =
+                                        selectedSources.contains(code);
+                                    return GestureDetector(
+                                      onTap: () {
+                                        setState(_resetPagination);
+                                        sheetRef
+                                            .read(
+                                              selectedSourcesProvider.notifier,
+                                            )
+                                            .toggle(code);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? WarmPearlColors.appleBlueSoft
+                                              : WarmPearlColors.contentCardBg,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? WarmPearlColors.appleBlueBorder
+                                                : WarmPearlColors.outerHairline,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              ch['label']!,
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    WarmPearlTypography.bodyFont,
+                                                fontSize: 12.5,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w600,
+                                                color: isSelected
+                                                    ? WarmPearlColors.appleBlue
+                                                    : WarmPearlColors
+                                                        .inkPrimary,
+                                              ),
+                                            ),
+                                            if (isSelected) ...[
+                                              const SizedBox(width: 5),
+                                              const Icon(
+                                                Icons.check_circle_rounded,
+                                                size: 14,
+                                                color:
+                                                    WarmPearlColors.appleBlue,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                const SizedBox(height: 18),
+
+                                const Text(
+                                  'Fanpage Facebook đang theo dõi',
+                                  style: TextStyle(
+                                    fontFamily: WarmPearlTypography.displayFont,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: WarmPearlColors.inkSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (_customFollowedPages.isNotEmpty) ...[
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: _customFollowedPages.map((page) {
+                                      final pageCode = (page['channel_code']
+                                                  ?.toString()
+                                                  .isNotEmpty ==
+                                              true)
+                                          ? page['channel_code'].toString()
+                                          : (page['page_url']?.toString() ??
+                                              '');
+                                      final pageName =
+                                          page['page_name']?.toString() ??
+                                              'Fanpage';
+                                      final isSelected =
+                                          selectedSources.contains(pageCode);
+
+                                      return GestureDetector(
+                                        onTap: () {
+                                          setState(_resetPagination);
+                                          sheetRef
+                                              .read(
+                                                selectedSourcesProvider
+                                                    .notifier,
+                                              )
+                                              .toggle(pageCode);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? WarmPearlColors.fbSoft
+                                                : WarmPearlColors.contentCardBg,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: isSelected
+                                                  ? WarmPearlColors.fbBlue
+                                                  : WarmPearlColors
+                                                      .outerHairline,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                '🔵 $pageName',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      WarmPearlTypography
+                                                          .bodyFont,
+                                                  fontSize: 12.5,
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w600,
+                                                  color: isSelected
+                                                      ? WarmPearlColors.fbBlue
+                                                      : WarmPearlColors
+                                                          .inkPrimary,
+                                                ),
+                                              ),
+                                              if (isSelected) ...[
+                                                const SizedBox(width: 5),
+                                                const Icon(
+                                                  Icons.check_circle_rounded,
+                                                  size: 14,
+                                                  color: WarmPearlColors.fbBlue,
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+
+                                // Add / Manage Fanpage Link directly inside Source Picker
+                                GestureDetector(
+                                  onTap: () async {
+                                    await showFollowFanpageSheet(context);
+                                    await _loadFollowedPages();
+                                    if (ctx.mounted) {
+                                      setSheetState(() {});
+                                    }
+                                    ref.invalidate(notificationFeedProvider);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: WarmPearlColors.fbPillBg,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: WarmPearlColors.fbPillBorder,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: const BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: WarmPearlColors.fbSoft,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Icon(
+                                            Icons.add_link_rounded,
+                                            size: 18,
+                                            color: WarmPearlColors.fbBlue,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        const Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Theo dõi / Quản lý link Fanpage',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      WarmPearlTypography
+                                                          .displayFont,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: WarmPearlColors.fbBlue,
+                                                ),
+                                              ),
+                                              SizedBox(height: 1),
+                                              Text(
+                                                'Thêm link Fanpage khoa, CLB để tự động thu thập tin',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      WarmPearlTypography
+                                                          .bodyFont,
+                                                  fontSize: 11,
+                                                  color: WarmPearlColors
+                                                      .inkSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 20,
+                                          color: WarmPearlColors.fbBlue,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+                        GestureDetector(
+                          onTap: () => Navigator.of(sheetCtx).pop(),
+                          child: Container(
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: WarmPearlColors.appleBlue,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              selectedSources.isEmpty
+                                  ? 'Xem tất cả nguồn'
+                                  : 'Áp dụng (${selectedSources.length} nguồn)',
+                              style: const TextStyle(
+                                fontFamily: WarmPearlTypography.displayFont,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+              },
+            );
+          },
+        );
+      },
     );
   }
 

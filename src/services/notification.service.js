@@ -692,20 +692,34 @@ class NotificationService {
       }
     }
 
-    if (source_channel && source_channel !== 'ALL') {
-      const target = source_channel.trim();
-      const targetLower = target.toLowerCase();
+    const sourceTargets = (
+      Array.isArray(source_channel)
+        ? source_channel
+        : String(source_channel || '').split(',')
+    )
+      .map((s) => s.trim())
+      .filter((s) => s && s.toUpperCase() !== 'ALL');
+
+    if (sourceTargets.length > 0) {
+      const targetSet = new Set(sourceTargets);
+      const targetLowers = sourceTargets.map((t) => t.toLowerCase());
       list = list.filter((n) => {
         const sc = (n.source_channel || '').trim();
         const st = (n.source_type || '').trim();
         const su = (n.source_url || '').trim().toLowerCase();
-        return (
-          sc === target ||
-          st === target ||
-          su === targetLower ||
-          su.replace(/\/$/, '') === targetLower.replace(/\/$/, '') ||
-          (targetLower.startsWith('http') && (su === targetLower || su.includes(targetLower)))
-        );
+        const suNorm = su.replace(/\/$/, '');
+        if (targetSet.has(sc) || targetSet.has(st)) {
+          return true;
+        }
+        return targetLowers.some((targetLower) => {
+          const tNorm = targetLower.replace(/\/$/, '');
+          return (
+            su === targetLower ||
+            suNorm === tNorm ||
+            (targetLower.startsWith('http') &&
+              (su === targetLower || su.includes(targetLower)))
+          );
+        });
       });
     }
 
@@ -757,7 +771,7 @@ class NotificationService {
       if (a.is_emergency && !b.is_emergency) return -1;
       if (!a.is_emergency && b.is_emergency) return 1;
 
-      if ((!source_channel || source_channel === 'ALL') && isPersonalized) {
+      if (sourceTargets.length === 0 && isPersonalized) {
         const scoreA = getTopicMatchScore(a);
         const scoreB = getTopicMatchScore(b);
         if (scoreA !== scoreB) {

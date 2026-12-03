@@ -15,17 +15,33 @@ final notificationRepositoryProvider = Provider<NotificationRepository>((ref) {
   return NotificationRepositoryImpl(ref.watch(notificationApiServiceProvider));
 });
 
-class SelectedCategoryNotifier extends Notifier<String> {
+class SelectedSourcesNotifier extends Notifier<Set<String>> {
   @override
-  String build() => 'ALL';
+  Set<String> build() => <String>{};
 
-  void setCategory(String category) {
-    state = category;
+  void toggle(String sourceCode) {
+    if (sourceCode == 'ALL') {
+      state = <String>{};
+      return;
+    }
+    final next = Set<String>.from(state);
+    if (next.contains(sourceCode)) {
+      next.remove(sourceCode);
+    } else {
+      next.add(sourceCode);
+    }
+    state = next;
+  }
+
+  void clear() {
+    state = <String>{};
   }
 }
 
-final selectedCategoryProvider =
-    NotifierProvider<SelectedCategoryNotifier, String>(SelectedCategoryNotifier.new);
+final selectedSourcesProvider =
+    NotifierProvider<SelectedSourcesNotifier, Set<String>>(
+  SelectedSourcesNotifier.new,
+);
 
 class SelectedTopicCategoriesNotifier extends Notifier<Set<String>> {
   @override
@@ -119,7 +135,7 @@ final notificationFeedProvider = FutureProvider.autoDispose<NotificationPage>((
 ) {
   final authState = ref.watch(authControllerProvider);
   final studentId = authState.session?.studentCode ?? '';
-  final category = ref.watch(selectedCategoryProvider);
+  final selectedSources = ref.watch(selectedSourcesProvider);
   final readStatus = ref.watch(readStatusFilterProvider);
   final readStatusParam = switch (readStatus) {
     ReadStatusFilter.all => 'ALL',
@@ -128,7 +144,7 @@ final notificationFeedProvider = FutureProvider.autoDispose<NotificationPage>((
   };
   return ref.watch(notificationRepositoryProvider).fetchNotifications(
     studentId: studentId,
-    sourceChannel: category == 'ALL' ? null : category,
+    sourceChannel: selectedSources.isEmpty ? null : selectedSources.join(','),
     readStatus: readStatusParam,
     page: 1,
     limit: 20,

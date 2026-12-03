@@ -9,13 +9,12 @@ import '../../../core/network/api_client.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/courses/presentation/enrolled_courses_screen.dart';
 import '../../features/deadlines/presentation/deadlines_screen.dart';
-import '../../features/notifications/presentation/follow_fanpage_sheet.dart';
 import '../../features/notifications/presentation/notification_providers.dart';
 import 'app_toast.dart';
 import 'warm_pearl_tokens.dart';
 
 /// Floating Top Dynamic Glass Pill (Warm Pearl Liquid Glass spec).
-/// Displays student identity on the left and 3 quick action buttons on the right.
+/// Displays student identity on the left and 2 quick action buttons on the right.
 class TopDynamicBar extends ConsumerStatefulWidget {
   const TopDynamicBar({super.key});
 
@@ -86,10 +85,6 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
         setState(() => _isSyncing = false);
       }
     }
-  }
-
-  void _openFollowFanpage() {
-    showFollowFanpageSheet(context);
   }
 
   void _openSettings() {
@@ -183,27 +178,13 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
 
           const SizedBox(width: 10),
 
-          // Right: Floating Toolbar Item Group Capsule (Link | Sync | Settings)
+          // Right: Floating Toolbar Item Group Capsule (Sync | Settings)
           _TopGlassCapsule(
             height: 46,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _ToolbarIconButton(
-                  tooltip: 'Theo dõi Fanpage Facebook',
-                  onTap: _openFollowFanpage,
-                  child: const Icon(
-                    Icons.link_rounded,
-                    size: 18,
-                    color: WarmPearlColors.fbBlue,
-                  ),
-                ),
-                Container(
-                  width: 1,
-                  height: 18,
-                  color: WarmPearlColors.glassDivider,
-                ),
                 _ToolbarIconButton(
                   tooltip: 'Đồng bộ cổng trường',
                   onTap: _handleSyncPortal,
