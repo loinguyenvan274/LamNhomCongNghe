@@ -6,6 +6,7 @@ abstract interface class NotificationRepository {
     int limit = 20,
     String? studentId,
     String? sourceChannel,
+    String? categories,
     String? search,
     String? readStatus,
   });

@@ -130,7 +130,8 @@ class _InterestTopicsCardState extends ConsumerState<InterestTopicsCard> {
         },
       );
 
-      // Làm mới dữ liệu bảng tin và hạn chót để áp dụng ngay cá nhân hóa theo 6 loại
+      // Làm mới dữ liệu bảng tin, chủ đề quan tâm và hạn chót để áp dụng ngay cá nhân hóa
+      ref.invalidate(studentInterestedTopicsProvider);
       ref.invalidate(notificationFeedProvider);
       ref.invalidate(deadlinesListProvider);
     } catch (_) {

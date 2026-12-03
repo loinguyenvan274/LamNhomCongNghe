@@ -13,6 +13,7 @@ class NotificationApiService {
     int limit = 20,
     String? studentId,
     String? sourceChannel,
+    String? categories,
     String? search,
     String? readStatus,
   }) async {
@@ -23,6 +24,9 @@ class NotificationApiService {
     };
     if (sourceChannel != null && sourceChannel.isNotEmpty && sourceChannel != 'ALL') {
       query['source_channel'] = sourceChannel;
+    }
+    if (categories != null && categories.trim().isNotEmpty) {
+      query['categories'] = categories.trim();
     }
     if (search != null && search.trim().isNotEmpty) {
       query['search'] = search.trim();

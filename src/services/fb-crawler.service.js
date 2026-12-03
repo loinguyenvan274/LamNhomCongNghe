@@ -33,6 +33,41 @@ const FANPAGES = {
   },
 };
 
+const DUT_DIRECTORY_GROUPS_WHITELIST = new Set([
+  'tuyensinhbkdn',
+  'daihocbachkhoadanang2021',
+]);
+
+const DUT_DIRECTORY_SOURCES = [
+  // Cấp trường
+  { group: 'Cấp trường', name: 'Fanpage Trường', url: 'https://www.facebook.com/bachkhoaDUT', is_group: false },
+  { group: 'Cấp trường', name: 'Fanpage Tuyển sinh', url: 'https://www.facebook.com/DUTpage', is_group: false },
+  { group: 'Cấp trường', name: 'Group Tuyển sinh', url: 'https://www.facebook.com/groups/tuyensinhbkdn', is_group: true },
+  { group: 'Cấp trường', name: 'Phòng Công tác sinh viên', url: 'https://www.facebook.com/ctsvdhbkdhdn', is_group: false, is_default: true },
+  { group: 'Cấp trường', name: 'Đoàn Thanh niên Trường', url: 'https://www.facebook.com/DoanThanhnienTruongDHBKDN', is_group: false },
+  { group: 'Cấp trường', name: 'Hội Sinh viên Trường', url: 'https://www.facebook.com/Hoisinhvientruongdaihocbachkhoa', is_group: false },
+  { group: 'Cấp trường', name: 'Group cộng đồng sinh viên DUT', url: 'https://www.facebook.com/groups/daihocbachkhoadanang2021', is_group: true },
+
+  // Khoa và liên chi đoàn
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Công nghệ Thông tin', url: 'https://www.facebook.com/dut.itf', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'LCĐ Khoa CNTT', url: 'https://www.facebook.com/profile.php?id=61555252208653', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Điện', url: 'https://www.facebook.com/khoadienDUT', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Điện tử – Viễn thông', url: 'https://www.facebook.com/khoadtvt.bkdn', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Cơ khí', url: 'https://www.facebook.com/cokhi.dut.udn.vn', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Cơ khí Giao thông', url: 'https://www.facebook.com/khoacokhigiaothong', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa KHCN Tiên tiến (FAST)', url: 'https://www.facebook.com/fast.dhbk.dhdn', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Quản lý Dự án', url: 'https://www.facebook.com/fpm.udn.vn', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Xây dựng Dân dụng & Công nghiệp', url: 'https://www.facebook.com/xaydungbkdn', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'LCĐ Khoa Xây dựng Dân dụng', url: 'https://www.facebook.com/lcdkhoaxaydungdandung', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'Khoa Môi trường', url: 'https://www.facebook.com/profile.php?id=100071930620455', is_group: false },
+  { group: 'Khoa và liên chi đoàn', name: 'LCĐ Khoa Môi trường', url: 'https://www.facebook.com/lcdkhoamoitruongdhbkdn', is_group: false },
+
+  // Câu lạc bộ
+  { group: 'Câu lạc bộ', name: 'DUT AI Club', url: 'https://www.facebook.com/dut.aiclub', is_group: false },
+  { group: 'Câu lạc bộ', name: 'DUT Esports', url: 'https://www.facebook.com/svDUTEsports', is_group: false },
+  { group: 'Câu lạc bộ', name: 'CLB Công nghệ Thực phẩm', url: 'https://www.facebook.com/clb.cntp.dut', is_group: false },
+];
+
 // Danh sách các permalink bài viết thật đã xác thực trên Facebook
 const KNOWN_FB_PERMALINKS = [
   // 1. Fanpage Tư vấn Sinh viên DUT (facebook.com/tuvansinhvien.dut) -> FB_TUVAN_SV
@@ -114,7 +149,19 @@ class FbCrawlerService {
    * - facebook.com/clb.guitar.dut
    * - clb.guitar.dut hoặc @clb.guitar.dut
    */
-  parseFacebookPageUrl(rawUrl) {
+  getDirectorySources() {
+    return DUT_DIRECTORY_SOURCES.map((item) => {
+      const parsed = this.parseFacebookPageUrl(item.url, { allowGroups: true });
+      return {
+        ...item,
+        channel_code: parsed.channelCode,
+        page_username: parsed.pageUsername,
+        clean_url: parsed.cleanUrl,
+      };
+    });
+  }
+
+  parseFacebookPageUrl(rawUrl, { allowGroups = false } = {}) {
     if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
       throw new Error('Đường link Facebook không được để trống');
     }
@@ -198,6 +245,17 @@ class FbCrawlerService {
         pageUsername = lastPart || 'page';
         cleanUrl = `https://www.facebook.com/${pageUsername}`;
       }
+    } else if (parsed.pathname.startsWith('/groups/')) {
+      const groupParts = parsed.pathname.replace(/^\/groups\//, '').split('/').filter(Boolean);
+      const groupSlug = groupParts[0] || '';
+      if (
+        !groupSlug ||
+        (!allowGroups && !DUT_DIRECTORY_GROUPS_WHITELIST.has(groupSlug.toLowerCase()))
+      ) {
+        throw new Error(`Đường dẫn "${parsed.pathname}" không phải là một Fanpage Facebook hợp lệ`);
+      }
+      pageUsername = groupSlug;
+      cleanUrl = `https://www.facebook.com/groups/${groupSlug}`;
     } else {
       // Trường hợp 4: https://www.facebook.com/{pageUsername}
       const pathParts = parsed.pathname.split('/').filter(Boolean);
@@ -225,7 +283,10 @@ class FbCrawlerService {
     }
 
     // 3. Chuẩn hóa channel_code và tên hiển thị mặc định
-    const channelCode = `FB_${pageUsername.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}`;
+    const isGroupUrl = parsed.pathname.startsWith('/groups/');
+    const channelCode = isGroupUrl
+      ? `FB_GROUP_${pageUsername.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}`
+      : `FB_${pageUsername.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase()}`;
     let displayName = pageUsername
       .split(/[\._\-]/)
       .map((w) => (w.length > 0 ? w.charAt(0).toUpperCase() + w.slice(1) : ''))
@@ -963,6 +1024,7 @@ const fbCrawlerService = new FbCrawlerService();
 
 module.exports = {
   FANPAGES,
+  DUT_DIRECTORY_SOURCES,
   FbCrawlerService,
   fbCrawlerService,
 };

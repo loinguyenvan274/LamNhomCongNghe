@@ -13,6 +13,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
     int limit = 20,
     String? studentId,
     String? sourceChannel,
+    String? categories,
     String? search,
     String? readStatus,
   }) {
@@ -21,6 +22,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
       limit: limit,
       studentId: studentId,
       sourceChannel: sourceChannel,
+      categories: categories,
       search: search,
       readStatus: readStatus,
     );

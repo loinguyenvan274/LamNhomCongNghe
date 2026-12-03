@@ -705,6 +705,18 @@ class NotificationController {
   // ==========================================
   // 5. QUẢN LÝ THEO DÕI FANPAGE FACEBOOK (CUSTOM FB PAGES)
   // ==========================================
+  async getFacebookDirectory() {
+    const list = this.fbCrawlerSvc.getDirectorySources();
+    return {
+      statusCode: 200,
+      body: {
+        status: 'success',
+        total: list.length,
+        data: list,
+      },
+    };
+  }
+
   async followFacebookPage(payload = {}) {
     const pageUrl = payload.page_url || payload.url;
     if (!pageUrl) {

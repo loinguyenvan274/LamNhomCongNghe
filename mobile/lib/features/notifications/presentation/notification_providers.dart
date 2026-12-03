@@ -67,6 +67,103 @@ final selectedTopicCategoriesProvider =
   SelectedTopicCategoriesNotifier.new,
 );
 
+class PersonalizedFilterNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setEnabled(bool enabled) {
+    state = enabled;
+  }
+
+  void toggle() {
+    state = !state;
+  }
+}
+
+final personalizedFilterProvider =
+    NotifierProvider<PersonalizedFilterNotifier, bool>(
+  PersonalizedFilterNotifier.new,
+);
+
+List<String> normalizeTopicCodes(List<dynamic> raw) {
+  final mapped = <String>{};
+  for (final item in raw) {
+    switch (item.toString().trim().toUpperCase()) {
+      case 'HOC_VU':
+        mapped.addAll(['ACADEMIC', 'GRADE', 'ADMINISTRATIVE']);
+        break;
+      case 'HOC_TAP':
+      case 'ACADEMIC':
+        mapped.add('ACADEMIC');
+        break;
+      case 'DIEM_SO':
+      case 'GRADE':
+        mapped.add('GRADE');
+        break;
+      case 'HANH_CHINH':
+      case 'ADMINISTRATIVE':
+        mapped.add('ADMINISTRATIVE');
+        break;
+      case 'HOAT_DONG_SV':
+      case 'SU_KIEN':
+      case 'EVENT':
+        mapped.add('EVENT');
+        break;
+      case 'TUYEN_DUNG':
+      case 'NGHE_NGHIEP':
+      case 'CAREER':
+        mapped.add('CAREER');
+        break;
+      case 'HOC_BONG':
+      case 'SCHOLARSHIP':
+        mapped.add('SCHOLARSHIP');
+        break;
+    }
+  }
+  return mapped.toList();
+}
+
+final studentInterestedTopicsProvider =
+    FutureProvider.autoDispose<List<String>>((ref) async {
+  final session = ref.watch(authControllerProvider).session;
+  final studentCode = session?.studentCode ?? '';
+  final fallback = normalizeTopicCodes(session?.interestedTopics ?? const []);
+  if (studentCode.isEmpty) return fallback;
+
+  try {
+    final res = await ref.watch(dioProvider).get(
+      '/api/v1/students/preferences',
+      queryParameters: {'student_code': studentCode},
+    );
+    final data = res.data?['data'];
+    if (data is Map && data['interested_topics'] is List) {
+      return normalizeTopicCodes(data['interested_topics'] as List);
+    }
+  } catch (_) {}
+  return fallback;
+});
+
+final followedFanpagesProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  final studentCode =
+      ref.watch(authControllerProvider).session?.studentCode ?? '';
+  if (studentCode.isEmpty) return const [];
+  try {
+    final res = await ref.watch(dioProvider).get(
+      '/api/v1/facebook/followed',
+      queryParameters: {'student_id': studentCode},
+    );
+    final data = res.data?['data'];
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+  } catch (_) {}
+  return const [];
+});
+
 class CourseFilter {
   final String courseCode;
   final String courseName;
@@ -136,15 +233,31 @@ final notificationFeedProvider = FutureProvider.autoDispose<NotificationPage>((
   final authState = ref.watch(authControllerProvider);
   final studentId = authState.session?.studentCode ?? '';
   final selectedSources = ref.watch(selectedSourcesProvider);
+  final selectedTopics = ref.watch(selectedTopicCategoriesProvider);
+  final isPersonalizedFilter = ref.watch(personalizedFilterProvider);
+  final userTopics = ref.watch(studentInterestedTopicsProvider).asData?.value ??
+      normalizeTopicCodes(authState.session?.interestedTopics ?? const []);
   final readStatus = ref.watch(readStatusFilterProvider);
   final readStatusParam = switch (readStatus) {
     ReadStatusFilter.all => 'ALL',
     ReadStatusFilter.unread => 'UNREAD',
     ReadStatusFilter.read => 'READ',
   };
+
+  final String categoriesParam;
+  if (isPersonalizedFilter) {
+    categoriesParam =
+        userTopics.isEmpty ? '__NONE__' : userTopics.join(',');
+  } else if (selectedTopics.isNotEmpty) {
+    categoriesParam = selectedTopics.join(',');
+  } else {
+    categoriesParam = 'ALL';
+  }
+
   return ref.watch(notificationRepositoryProvider).fetchNotifications(
     studentId: studentId,
     sourceChannel: selectedSources.isEmpty ? null : selectedSources.join(','),
+    categories: categoriesParam,
     readStatus: readStatusParam,
     page: 1,
     limit: 20,

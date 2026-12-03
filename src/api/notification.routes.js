@@ -263,6 +263,12 @@ async function notificationRouter(req, res, controller) {
     }
 
     // 2.1 Quản lý theo dõi Fanpage Facebook bất kỳ (Custom Facebook Pages)
+    if (req.method === 'GET' && pathname === '/api/v1/facebook/directory') {
+      const result = await controller.getFacebookDirectory();
+      sendJson(res, result.statusCode, result.body);
+      return;
+    }
+
     if (req.method === 'POST' && pathname === '/api/v1/facebook/follow') {
       const body = await readJsonBody(req);
       const result = await controller.followFacebookPage(body);

@@ -30,7 +30,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   int _loadedPage = 1;
   bool _hasMoreExtra = false;
   final List<NotificationItem> _extraItems = [];
-  List<Map<String, dynamic>> _customFollowedPages = [];
 
   void _resetPagination() {
     _loadedPage = 1;
@@ -39,7 +38,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   }
 
   final List<Map<String, String>> _channelFilters = const [
-    {'code': 'ALL', 'label': '🌟 Tất cả'},
+    {'code': 'ALL', 'label': 'Tất cả'},
     {'code': 'DUT_COURSE_CLASS', 'label': '📚 Lớp học phần'},
     {'code': 'DUT_TRAINING', 'label': '🎓 Đào tạo'},
     {'code': 'DUT_TUITION_FEE', 'label': '💰 Học phí, lệ phí'},
@@ -60,35 +59,14 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     {'code': 'SCHOLARSHIP', 'label': '🎓 Học bổng'},
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _loadFollowedPages();
-  }
-
-  Future<void> _loadFollowedPages() async {
-    try {
-      final session = ref.read(authControllerProvider).session;
-      final studentId = session?.studentCode ?? '';
-      if (studentId.isEmpty) return;
-
-      final res = await ref.read(dioProvider).get(
-        '/api/v1/facebook/followed',
-        queryParameters: {'student_id': studentId},
-      );
-      if (res.data != null && res.data['data'] is List) {
-        final list = List<Map<String, dynamic>>.from(res.data['data']);
-        if (mounted) {
-          setState(() {
-            _customFollowedPages = list.where((p) {
-              final url = (p['page_url'] ?? '').toString();
-              return !url.contains('ctsvdhbkdhdn') &&
-                  !url.contains('tuvansinhvien.dut');
-            }).toList();
-          });
-        }
-      }
-    } catch (_) {}
+  List<Map<String, dynamic>> _extractCustomFollowed(
+    List<Map<String, dynamic>> list,
+  ) {
+    return list.where((p) {
+      final url = (p['page_url'] ?? '').toString();
+      return !url.contains('ctsvdhbkdhdn') &&
+          !url.contains('tuvansinhvien.dut');
+    }).toList();
   }
 
   Future<void> _openUrl(String url) async {
@@ -176,12 +154,27 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     if (studentId.isEmpty) return;
 
     final selectedSources = ref.read(selectedSourcesProvider);
+    final selectedTopics = ref.read(selectedTopicCategoriesProvider);
+    final isPersonalizedFilter = ref.read(personalizedFilterProvider);
+    final session = ref.read(authControllerProvider).session;
+    final userTopics = ref.read(studentInterestedTopicsProvider).asData?.value ??
+        normalizeTopicCodes(session?.interestedTopics ?? const []);
     final readStatus = ref.read(readStatusFilterProvider);
     final readStatusParam = switch (readStatus) {
       ReadStatusFilter.all => 'ALL',
       ReadStatusFilter.unread => 'UNREAD',
       ReadStatusFilter.read => 'READ',
     };
+
+    final String categoriesParam;
+    if (isPersonalizedFilter) {
+      categoriesParam =
+          userTopics.isEmpty ? '__NONE__' : userTopics.join(',');
+    } else if (selectedTopics.isNotEmpty) {
+      categoriesParam = selectedTopics.join(',');
+    } else {
+      categoriesParam = 'ALL';
+    }
 
     setState(() => _isLoadingMore = true);
     try {
@@ -190,6 +183,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
             studentId: studentId,
             sourceChannel:
                 selectedSources.isEmpty ? null : selectedSources.join(','),
+            categories: categoriesParam,
             readStatus: readStatusParam,
             page: nextPage,
             limit: 20,
@@ -294,12 +288,16 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   Widget build(BuildContext context) {
     final selectedSources = ref.watch(selectedSourcesProvider);
     final selectedTopics = ref.watch(selectedTopicCategoriesProvider);
+    final isPersonalizedFilter = ref.watch(personalizedFilterProvider);
     final readStatusFilter = ref.watch(readStatusFilterProvider);
     final courseFilter = ref.watch(selectedCourseFilterProvider);
     final feedAsync = ref.watch(notificationFeedProvider);
     final session = ref.watch(authControllerProvider).session;
+    final followedRaw = ref.watch(followedFanpagesProvider).asData?.value ?? [];
+    final customFollowedPages = _extractCustomFollowed(followedRaw);
+    final userTopics = ref.watch(studentInterestedTopicsProvider).asData?.value ??
+        normalizeTopicCodes(session?.interestedTopics ?? const []);
 
-    final unreadCount = ref.watch(unreadNotificationsCountProvider);
     final urgentNotif = ref.watch(urgentNotificationProvider);
 
     return RefreshIndicator(
@@ -309,8 +307,9 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
           await ref.read(dioProvider).post('/api/v1/crawler/trigger');
         } catch (_) {}
         if (mounted) setState(_resetPagination);
+        ref.invalidate(followedFanpagesProvider);
+        ref.invalidate(studentInterestedTopicsProvider);
         ref.invalidate(notificationFeedProvider);
-        await _loadFollowedPages();
       },
       color: WarmPearlColors.appleBlue,
       backgroundColor: Colors.white,
@@ -330,9 +329,10 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
           _buildSingleRowFilterBar(
             selectedSources: selectedSources,
             selectedTopics: selectedTopics,
+            isPersonalizedFilter: isPersonalizedFilter,
             readStatusFilter: readStatusFilter,
-            unreadCount: unreadCount,
             courseFilter: courseFilter,
+            customFollowedPages: customFollowedPages,
           ),
           const SizedBox(height: 12),
 
@@ -363,13 +363,19 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 }
               }
 
-              // Apply topic filters
-              if (selectedTopics.isNotEmpty) {
+              // Apply personalized or manual topic filters
+              final activeTopicFilterSet = isPersonalizedFilter
+                  ? userTopics.map((e) => e.toUpperCase()).toSet()
+                  : selectedTopics;
+
+              if (isPersonalizedFilter || activeTopicFilterSet.isNotEmpty) {
                 items = items.where((item) {
+                  if (activeTopicFilterSet.isEmpty) return false;
                   final cat = (item.category ?? '').toUpperCase();
                   final catCode = (item.categoryCode ?? '').toUpperCase();
-                  return (cat.isNotEmpty && selectedTopics.contains(cat)) ||
-                      (catCode.isNotEmpty && selectedTopics.contains(catCode));
+                  return (cat.isNotEmpty && activeTopicFilterSet.contains(cat)) ||
+                      (catCode.isNotEmpty &&
+                          activeTopicFilterSet.contains(catCode));
                 }).toList();
               }
 
@@ -386,13 +392,15 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 return EmptyGlassCard(
                   icon: Icons.filter_alt_off_rounded,
                   title: 'Không có thông báo phù hợp',
-                  description:
-                      'Không tìm thấy thông báo nào trong danh mục hoặc bộ lọc hiện tại.',
+                  description: isPersonalizedFilter && userTopics.isEmpty
+                      ? 'Bạn chưa chọn chủ đề quan tâm nào trong mục Cài đặt.'
+                      : 'Không tìm thấy thông báo nào trong danh mục hoặc bộ lọc hiện tại.',
                   actionLabel: 'Xem tất cả thông báo',
                   onAction: () {
                     setState(_resetPagination);
                     ref.read(selectedSourcesProvider.notifier).clear();
                     ref.read(selectedTopicCategoriesProvider.notifier).clear();
+                    ref.read(personalizedFilterProvider.notifier).setEnabled(false);
                     ref.read(selectedCourseFilterProvider.notifier).clear();
                     ref.read(readStatusFilterProvider.notifier).setFilter(ReadStatusFilter.all);
                   },
@@ -557,7 +565,10 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     );
   }
 
-  String _resolveSourceButtonLabel(Set<String> selectedSources) {
+  String _resolveSourceButtonLabel(
+    Set<String> selectedSources,
+    List<Map<String, dynamic>> customFollowedPages,
+  ) {
     if (selectedSources.isEmpty) {
       return 'Chọn nguồn';
     }
@@ -566,7 +577,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
       for (final ch in _channelFilters) {
         if (ch['code'] == code) return ch['label'] ?? code;
       }
-      for (final page in _customFollowedPages) {
+      for (final page in customFollowedPages) {
         final pageCode =
             (page['channel_code']?.toString().isNotEmpty == true)
                 ? page['channel_code'].toString()
@@ -585,12 +596,13 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   Widget _buildSingleRowFilterBar({
     required Set<String> selectedSources,
     required Set<String> selectedTopics,
+    required bool isPersonalizedFilter,
     required ReadStatusFilter readStatusFilter,
-    required int unreadCount,
     required dynamic courseFilter,
+    required List<Map<String, dynamic>> customFollowedPages,
   }) {
     final activeFilterCount = (readStatusFilter != ReadStatusFilter.all ? 1 : 0) +
-        selectedTopics.length +
+        (isPersonalizedFilter ? 1 : selectedTopics.length) +
         (courseFilter != null ? 1 : 0);
     final isAllSelected = selectedSources.isEmpty;
     final hasSourcesSelected = selectedSources.isNotEmpty;
@@ -601,7 +613,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
         Expanded(
           child: Row(
             children: [
-              // 1. "Tất cả" quick reset pill
+              // 1. "Tất cả" quick reset pill (no star icon, no count badge)
               GestureDetector(
                 onTap: () {
                   if (isAllSelected) return;
@@ -610,7 +622,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 },
                 child: Container(
                   height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: isAllSelected
                         ? WarmPearlColors.appleBlue
@@ -624,48 +636,17 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                     boxShadow: WarmPearlShadows.glassSm,
                   ),
                   alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '🌟 Tất cả',
-                        style: TextStyle(
-                          fontFamily: WarmPearlTypography.bodyFont,
-                          fontSize: 12.5,
-                          fontWeight:
-                              isAllSelected ? FontWeight.w700 : FontWeight.w600,
-                          color: isAllSelected
-                              ? Colors.white
-                              : WarmPearlColors.inkSecondary,
-                        ),
-                      ),
-                      if (unreadCount > 0) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isAllSelected
-                                ? Colors.white.withValues(alpha: 0.24)
-                                : WarmPearlColors.appleBlueSoft,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            unreadCount > 99 ? '99+' : '$unreadCount',
-                            style: TextStyle(
-                              fontFamily: WarmPearlTypography.displayFont,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: isAllSelected
-                                  ? Colors.white
-                                  : WarmPearlColors.appleBlue,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  child: Text(
+                    'Tất cả',
+                    style: TextStyle(
+                      fontFamily: WarmPearlTypography.bodyFont,
+                      fontSize: 12.5,
+                      fontWeight:
+                          isAllSelected ? FontWeight.w700 : FontWeight.w600,
+                      color: isAllSelected
+                          ? Colors.white
+                          : WarmPearlColors.inkSecondary,
+                    ),
                   ),
                 ),
               ),
@@ -722,7 +703,10 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  _resolveSourceButtonLabel(selectedSources),
+                                  _resolveSourceButtonLabel(
+                                    selectedSources,
+                                    customFollowedPages,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -847,11 +831,12 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
           alignment: Alignment.bottomCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return Consumer(
+            child: Consumer(
               builder: (context, sheetRef, _) {
                 final selectedSources = sheetRef.watch(selectedSourcesProvider);
+                final followedRaw =
+                    sheetRef.watch(followedFanpagesProvider).asData?.value ?? [];
+                final customFollowedPages = _extractCustomFollowed(followedRaw);
                 final maxSheetHeight = MediaQuery.of(context).size.height * 0.78;
 
             return ClipRRect(
@@ -1033,11 +1018,11 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                if (_customFollowedPages.isNotEmpty) ...[
+                                if (customFollowedPages.isNotEmpty) ...[
                                   Wrap(
                                     spacing: 8,
                                     runSpacing: 8,
-                                    children: _customFollowedPages.map((page) {
+                                    children: customFollowedPages.map((page) {
                                       final pageCode = (page['channel_code']
                                                   ?.toString()
                                                   .isNotEmpty ==
@@ -1119,11 +1104,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                                 GestureDetector(
                                   onTap: () async {
                                     await showFollowFanpageSheet(context);
-                                    await _loadFollowedPages();
-                                    if (ctx.mounted) {
-                                      setSheetState(() {});
-                                    }
-                                    ref.invalidate(notificationFeedProvider);
+                                    sheetRef.invalidate(followedFanpagesProvider);
+                                    sheetRef.invalidate(notificationFeedProvider);
                                   },
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
@@ -1229,9 +1211,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
               ),
             );
               },
-            );
-          },
-        ),
+            ),
           ),
         );
       },
@@ -1254,11 +1234,18 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
             final readStatusFilter = sheetRef.watch(readStatusFilterProvider);
             final selectedTopics =
                 sheetRef.watch(selectedTopicCategoriesProvider);
+            final isPersonalizedFilter =
+                sheetRef.watch(personalizedFilterProvider);
+            final session = sheetRef.watch(authControllerProvider).session;
+            final userTopics =
+                sheetRef.watch(studentInterestedTopicsProvider).asData?.value ??
+                    normalizeTopicCodes(session?.interestedTopics ?? const []);
             final courseFilter = sheetRef.watch(selectedCourseFilterProvider);
             final unreadCount = sheetRef.watch(unreadNotificationsCountProvider);
 
             final hasAnyFilter = readStatusFilter != ReadStatusFilter.all ||
                 selectedTopics.isNotEmpty ||
+                isPersonalizedFilter ||
                 courseFilter != null;
 
             return ClipRRect(
@@ -1306,7 +1293,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                             ),
                           ),
                           const Spacer(),
-                          if (hasAnyFilter)
+                            if (hasAnyFilter)
                             GestureDetector(
                               onTap: () {
                                 setState(_resetPagination);
@@ -1318,6 +1305,9 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                                       selectedTopicCategoriesProvider.notifier,
                                     )
                                     .clear();
+                                sheetRef
+                                    .read(personalizedFilterProvider.notifier)
+                                    .setEnabled(false);
                                 sheetRef
                                     .read(selectedCourseFilterProvider.notifier)
                                     .clear();
@@ -1412,7 +1402,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                       ),
                       const SizedBox(height: 18),
 
-                      // 2. Topic Filters
+                      // 2. Topic Filters (with Personalized Option)
                       const Text(
                         'Loại tin',
                         style: TextStyle(
@@ -1426,16 +1416,22 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: _topicFilters.map((t) {
-                          final isSelected =
-                              selectedTopics.contains(t['code']);
-                          return GestureDetector(
+                        children: [
+                          // Cá nhân hóa option (filters strictly by student's configured topics)
+                          GestureDetector(
                             onTap: () {
+                              setState(_resetPagination);
+                              final next = !isPersonalizedFilter;
+                              if (next) {
+                                sheetRef
+                                    .read(
+                                      selectedTopicCategoriesProvider.notifier,
+                                    )
+                                    .clear();
+                              }
                               sheetRef
-                                  .read(
-                                    selectedTopicCategoriesProvider.notifier,
-                                  )
-                                  .toggle(t['code']!);
+                                  .read(personalizedFilterProvider.notifier)
+                                  .setEnabled(next);
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -1443,33 +1439,100 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                                 vertical: 7,
                               ),
                               decoration: BoxDecoration(
-                                color: isSelected
-                                    ? WarmPearlColors.appleBlueSoft
+                                color: isPersonalizedFilter
+                                    ? WarmPearlColors.coralSoft
                                     : WarmPearlColors.contentCardBg,
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
-                                  color: isSelected
-                                      ? WarmPearlColors.appleBlueBorder
+                                  color: isPersonalizedFilter
+                                      ? WarmPearlColors.coralBorder
                                       : WarmPearlColors.outerHairline,
                                 ),
                               ),
-                              child: Text(
-                                t['label']!,
-                                style: TextStyle(
-                                  fontFamily: WarmPearlTypography.bodyFont,
-                                  fontSize: 12,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSelected
-                                      ? WarmPearlColors.appleBlue
-                                      : WarmPearlColors.inkPrimary,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '✨ Cá nhân hóa',
+                                    style: TextStyle(
+                                      fontFamily: WarmPearlTypography.bodyFont,
+                                      fontSize: 12,
+                                      fontWeight: isPersonalizedFilter
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                      color: isPersonalizedFilter
+                                          ? WarmPearlColors.coralInk
+                                          : WarmPearlColors.inkPrimary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          );
-                        }).toList(),
+                          ),
+                          ..._topicFilters.map((t) {
+                            final isSelected = !isPersonalizedFilter &&
+                                selectedTopics.contains(t['code']);
+                            return GestureDetector(
+                              onTap: () {
+                                setState(_resetPagination);
+                                if (isPersonalizedFilter) {
+                                  sheetRef
+                                      .read(personalizedFilterProvider.notifier)
+                                      .setEnabled(false);
+                                }
+                                sheetRef
+                                    .read(
+                                      selectedTopicCategoriesProvider.notifier,
+                                    )
+                                    .toggle(t['code']!);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? WarmPearlColors.appleBlueSoft
+                                      : WarmPearlColors.contentCardBg,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? WarmPearlColors.appleBlueBorder
+                                        : WarmPearlColors.outerHairline,
+                                  ),
+                                ),
+                                child: Text(
+                                  t['label']!,
+                                  style: TextStyle(
+                                    fontFamily: WarmPearlTypography.bodyFont,
+                                    fontSize: 12,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: isSelected
+                                        ? WarmPearlColors.appleBlue
+                                        : WarmPearlColors.inkPrimary,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
                       ),
+                      if (isPersonalizedFilter) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          userTopics.isEmpty
+                              ? 'Bạn chưa chọn chủ đề nào trong mục Cài đặt → Chủ đề quan tâm.'
+                              : 'Đang lọc theo ${userTopics.length} chủ đề đã thiết lập trong Cài đặt.',
+                          style: const TextStyle(
+                            fontFamily: WarmPearlTypography.bodyFont,
+                            fontSize: 11.5,
+                            color: WarmPearlColors.coralInk,
+                          ),
+                        ),
+                      ],
 
                       if (courseFilter != null) ...[
                         const SizedBox(height: 18),

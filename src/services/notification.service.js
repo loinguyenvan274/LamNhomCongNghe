@@ -732,7 +732,9 @@ class NotificationService {
     }
 
     const rawCats = categories || category;
-    if (rawCats && rawCats !== 'ALL') {
+    const hasRawCatsParam = Boolean(rawCats && String(rawCats).trim().length > 0);
+    const isExplicitAllCategories = String(rawCats || '').trim().toUpperCase() === 'ALL';
+    if (hasRawCatsParam && !isExplicitAllCategories) {
       const catList = (Array.isArray(rawCats) ? rawCats : String(rawCats).split(','))
         .map((c) => c.trim())
         .filter((c) => c && c.toUpperCase() !== 'ALL');
@@ -758,7 +760,7 @@ class NotificationService {
       ? student.interested_topics || ['ACADEMIC', 'GRADE', 'ADMINISTRATIVE', 'EVENT', 'CAREER', 'SCHOLARSHIP']
       : [];
 
-    if (isPersonalized && studentTopics.length > 0 && !rawCats) {
+    if (isPersonalized && studentTopics.length > 0 && !hasRawCatsParam) {
       list = list.filter((n) => n.is_emergency || matchesInterestedTopics(n, studentTopics));
     }
 
