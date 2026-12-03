@@ -26,7 +26,6 @@ class NotificationDetailPage extends ConsumerStatefulWidget {
 
 class _NotificationDetailPageState
     extends ConsumerState<NotificationDetailPage> {
-  bool _isTogglingRead = false;
   bool _autoMarkedRead = false;
 
   void _autoMarkReadIfNeeded(NotificationItem item) {
@@ -240,41 +239,6 @@ class _NotificationDetailPageState
     }
   }
 
-  Future<void> _toggleRead(NotificationItem item) async {
-    if (_isTogglingRead) return;
-    setState(() => _isTogglingRead = true);
-
-    final session = ref.read(authControllerProvider).session;
-    final studentId = session?.studentCode ?? '';
-
-    try {
-      final newReadStatus = !item.isRead;
-      await ref.read(notificationRepositoryProvider).setReadStatus(
-            item.id,
-            isRead: newReadStatus,
-            studentId: studentId,
-          );
-
-      ref.invalidate(notificationDetailProvider(widget.notificationId));
-      ref.invalidate(notificationFeedProvider);
-
-      if (mounted) {
-        AppToast.showSuccess(
-          context,
-          newReadStatus ? 'Đã đánh dấu là ĐÃ ĐỌC' : 'Đã đánh dấu là CHƯA ĐỌC',
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        AppToast.showError(context, 'Lỗi cập nhật trạng thái đã đọc');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isTogglingRead = false);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final detailAsync =
@@ -341,9 +305,9 @@ class _NotificationDetailPageState
 
               return Stack(
                 children: [
-                  // Scrollable Body (scrolls underneath floating Liquid Glass top & bottom bars)
+                  // Scrollable Body (scrolls underneath floating Liquid Glass top header)
                   ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 78, 16, 98),
+                    padding: const EdgeInsets.fromLTRB(16, 78, 16, 32),
                     physics: const BouncingScrollPhysics(),
                     children: [
                       // Optional Course Code Chip (only when notification belongs to a course class)
@@ -698,88 +662,6 @@ class _NotificationDetailPageState
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-
-                  // Sticky Bottom Bar with Mark-Read Button
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                      decoration: BoxDecoration(
-                        gradient: WarmPearlGradients.stickyBarFade,
-                      ),
-                      child: GestureDetector(
-                        onTap:
-                            _isTogglingRead ? null : () => _toggleRead(item),
-                        child: Container(
-                          height: 46,
-                          decoration: BoxDecoration(
-                            gradient: item.isRead
-                                ? null
-                                : WarmPearlGradients.slateMarkRead,
-                            color: item.isRead
-                                ? WarmPearlColors.mintSoft
-                                : null,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: item.isRead
-                                  ? WarmPearlColors.mintBorder
-                                  : Colors.white.withValues(alpha: 0.3),
-                            ),
-                            boxShadow: item.isRead
-                                ? null
-                                : const [
-                                    BoxShadow(
-                                      color: Color(0x331E293B),
-                                      blurRadius: 16,
-                                      offset: Offset(0, 6),
-                                    ),
-                                  ],
-                          ),
-                          alignment: Alignment.center,
-                          child: _isTogglingRead
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      item.isRead
-                                          ? Icons.mark_email_unread_outlined
-                                          : Icons.done_all_rounded,
-                                      size: 18,
-                                      color: item.isRead
-                                          ? WarmPearlColors.mint
-                                          : Colors.white,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      item.isRead
-                                          ? 'Đánh dấu là chưa đọc'
-                                          : 'Đánh dấu đã đọc',
-                                      style: TextStyle(
-                                        fontFamily:
-                                            WarmPearlTypography.displayFont,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: item.isRead
-                                            ? WarmPearlColors.mint
-                                            : Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
                       ),
                     ),
                   ),
