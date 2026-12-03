@@ -123,9 +123,10 @@ class _MainNavigationScaffold extends ConsumerWidget {
 
   int _calculateSelectedIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
-    if (location.startsWith('/courses')) return 1;
-    if (location.startsWith('/deadlines')) return 2;
-    if (location.startsWith('/profile')) return 3;
+    if (location.startsWith('/deadlines')) return 1;
+    if (location.startsWith('/profile') || location.startsWith('/courses')) {
+      return 2;
+    }
     return 0; // /notifications
   }
 
@@ -190,12 +191,9 @@ class _MainNavigationScaffold extends ConsumerWidget {
                             context.go('/notifications');
                             break;
                           case 1:
-                            context.go('/courses');
-                            break;
-                          case 2:
                             context.go('/deadlines');
                             break;
-                          case 3:
+                          case 2:
                             context.go('/profile');
                             break;
                         }

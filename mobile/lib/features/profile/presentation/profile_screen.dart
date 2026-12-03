@@ -7,6 +7,8 @@ import '../../../core/network/api_client.dart';
 import '../../../core/presentation/app_toast.dart';
 import '../../../core/presentation/warm_pearl_tokens.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../courses/domain/course_item.dart';
+import '../../courses/presentation/course_detail_sheet.dart';
 import '../../courses/presentation/enrolled_courses_screen.dart';
 import 'widgets/followed_fanpages_card.dart';
 import 'widgets/gcal_settings_card.dart';
@@ -344,6 +346,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
           const SizedBox(height: 14),
 
+          // Enrolled Courses Card (moved directly under DUT Student Pass)
+          _buildEnrolledCoursesCard(context),
+
+          const SizedBox(height: 14),
+
           // 7-Row Structured Detail Glass Card
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -482,23 +489,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
         // SUB-VIEW 2: CÀI ĐẶT & ĐỒNG BỘ
         else ...[
-          // Google Calendar Card
-          GCalSettingsCard(highlightPulse: _focusGcal),
-
-          const SizedBox(height: 12),
-
-          // Quick Reminders Settings Card
-          const QuickRemindersSettingsCard(),
-
-          const SizedBox(height: 12),
-
-          // Interest Topics Card
+          // 1. Interest Topics Card (Top Priority)
           const InterestTopicsCard(),
 
           const SizedBox(height: 12),
 
-          // Followed Fanpages Card
+          // 2. Followed DUT Sources & Fanpages Card (Top Priority)
           const FollowedFanpagesCard(),
+
+          const SizedBox(height: 12),
+
+          // 3. Google Calendar Card
+          GCalSettingsCard(highlightPulse: _focusGcal),
+
+          const SizedBox(height: 12),
+
+          // 4. Quick Reminders Settings Card
+          const QuickRemindersSettingsCard(),
 
           const SizedBox(height: 14),
 
@@ -583,6 +590,251 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildEnrolledCoursesCard(BuildContext context) {
+    final coursesAsync = ref.watch(enrolledCoursesProvider);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: WarmPearlColors.glassBgStrong,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: WarmPearlColors.glassBorderStrong,
+          width: 1,
+        ),
+        boxShadow: WarmPearlShadows.glassSm,
+      ),
+      child: coursesAsync.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: WarmPearlColors.coralFrom,
+              ),
+            ),
+          ),
+        ),
+        error: (_, _) => _buildCoursesEmptyRow(),
+        data: (courses) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: WarmPearlColors.coralSoft,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: WarmPearlColors.coralBorder),
+                    ),
+                    child: const Icon(
+                      Icons.school_rounded,
+                      size: 19,
+                      color: WarmPearlColors.coralInk,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Học phần đang học (${courses.length})',
+                          style: const TextStyle(
+                            fontFamily: WarmPearlTypography.displayFont,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: WarmPearlColors.inkPrimary,
+                          ),
+                        ),
+                        const Text(
+                          'Chạm vào học phần để xem chi tiết & thông báo môn',
+                          style: TextStyle(
+                            fontFamily: WarmPearlTypography.bodyFont,
+                            fontSize: 11,
+                            color: WarmPearlColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (courses.isNotEmpty)
+                    GestureDetector(
+                      onTap: () => context.go('/courses'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: WarmPearlColors.appleBlueSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Xem hết →',
+                          style: TextStyle(
+                            fontFamily: WarmPearlTypography.displayFont,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: WarmPearlColors.appleBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (courses.isEmpty)
+                _buildCoursesEmptyRow()
+              else
+                SizedBox(
+                  height: 102,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: courses.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final course = courses[index];
+                      final tint =
+                          CourseTint.values[index % CourseTint.values.length];
+                      return _buildMiniCourseCard(context, course, tint);
+                    },
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCoursesEmptyRow() {
+    return Row(
+      children: [
+        const Expanded(
+          child: Text(
+            'Chưa có dữ liệu học phần học kỳ này.',
+            style: TextStyle(
+              fontFamily: WarmPearlTypography.bodyFont,
+              fontSize: 12,
+              color: WarmPearlColors.inkSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: _handleReSyncCourses,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: WarmPearlColors.coralSoft,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: WarmPearlColors.coralBorder),
+            ),
+            child: const Text(
+              'Đồng bộ ngay',
+              style: TextStyle(
+                fontFamily: WarmPearlTypography.displayFont,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: WarmPearlColors.coralInk,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMiniCourseCard(
+    BuildContext context,
+    CourseItem course,
+    CourseTint tint,
+  ) {
+    final badgeColor = switch (tint) {
+      CourseTint.coral => WarmPearlColors.coralInk,
+      CourseTint.mint => WarmPearlColors.mint,
+      CourseTint.violet => WarmPearlColors.violet,
+      CourseTint.amber => const Color(0xFFD97706),
+    };
+    final badgeBg = switch (tint) {
+      CourseTint.coral => WarmPearlColors.coralSoft,
+      CourseTint.mint => WarmPearlColors.mintSoft,
+      CourseTint.violet => WarmPearlColors.violetSoft,
+      CourseTint.amber => WarmPearlColors.amberTint,
+    };
+
+    return GestureDetector(
+      onTap: () => showCourseDetailSheet(context, course),
+      child: Container(
+        width: 172,
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.82),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: WarmPearlColors.outerHairline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                course.courseCode,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: WarmPearlTypography.displayFont,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: badgeColor,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Text(
+                course.courseName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: WarmPearlTypography.displayFont,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: WarmPearlColors.inkPrimary,
+                  height: 1.25,
+                ),
+              ),
+            ),
+            Text(
+              course.lecturerName?.isNotEmpty == true
+                  ? course.lecturerName!
+                  : 'Cổng SV DUT',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: WarmPearlTypography.bodyFont,
+                fontSize: 10,
+                color: WarmPearlColors.inkMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

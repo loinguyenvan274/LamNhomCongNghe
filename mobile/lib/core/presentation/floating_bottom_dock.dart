@@ -79,7 +79,7 @@ class FloatingBottomDock extends StatelessWidget {
                           duration: const Duration(milliseconds: 360),
                           curve: WarmPearlMotion.spring,
                           child: FractionallySizedBox(
-                            widthFactor: 0.25,
+                            widthFactor: 1 / 3,
                             heightFactor: 1.0,
                             child: Container(
                               decoration: BoxDecoration(
@@ -94,7 +94,7 @@ class FloatingBottomDock extends StatelessWidget {
                           ),
                         ),
 
-                        // 4 Tab buttons
+                        // 3 Tab buttons (Bảng tin, Hạn & Nhắc, Hồ sơ)
                         Row(
                           children: [
                             _buildDockItem(
@@ -106,19 +106,13 @@ class FloatingBottomDock extends StatelessWidget {
                             ),
                             _buildDockItem(
                               index: 1,
-                              icon: Icons.school_outlined,
-                              activeIcon: Icons.school_rounded,
-                              label: 'Học phần',
-                            ),
-                            _buildDockItem(
-                              index: 2,
                               icon: Icons.check_box_outlined,
                               activeIcon: Icons.check_box_rounded,
                               label: 'Hạn & Nhắc',
                               badgeCount: pendingCount,
                             ),
                             _buildDockItem(
-                              index: 3,
+                              index: 2,
                               icon: Icons.person_outline_rounded,
                               activeIcon: Icons.person_rounded,
                               label: 'Hồ sơ',
@@ -149,10 +143,8 @@ class FloatingBottomDock extends StatelessWidget {
       case 0:
         return const Alignment(-1.0, 0.0);
       case 1:
-        return const Alignment(-0.333, 0.0);
+        return const Alignment(0.0, 0.0);
       case 2:
-        return const Alignment(0.333, 0.0);
-      case 3:
       default:
         return const Alignment(1.0, 0.0);
     }
