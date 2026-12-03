@@ -323,4 +323,50 @@ test.describe('Notification Categories Direct PostgreSQL Tests', () => {
     assert.ok(feedCareer.notifications.some((n) => n.id === ingCareer.notification.id));
     assert.ok(feedCareer.notifications.every((n) => n.category === 'CAREER' || n.category_code === 'nghe_nghiep'));
   });
+
+  test('9. Phân trang, lọc trạng thái đọc (UNREAD/READ) và Đánh dấu tất cả đã đọc (read-all)', async () => {
+    const { controller, services } = createServer(pool);
+    const { notificationSvc } = services;
+    await seedStudent(pool, { student_code: '102230099' });
+
+    const created = [];
+    for (let i = 1; i <= 5; i++) {
+      const res = await notificationSvc.ingestNotification({
+        title: `Thông báo phân trang thử nghiệm số ${i}`,
+        content: `Nội dung thông báo số ${i}`,
+        source_channel: 'DUT_GENERAL',
+        published_at: new Date(Date.now() - i * 60000).toISOString(),
+      });
+      created.push(res.notification);
+    }
+
+    const page1 = await controller.listNotifications({ student_id: '102230099', page: '1', limit: '2' });
+    assert.equal(page1.statusCode, 200);
+    assert.equal(page1.body.data.notifications.length, 2);
+    assert.equal(page1.body.data.pagination.page, 1);
+    assert.equal(page1.body.data.pagination.has_more, true);
+
+    const page2 = await controller.listNotifications({ student_id: '102230099', page: '2', limit: '2' });
+    assert.equal(page2.body.data.notifications.length, 2);
+    assert.equal(page2.body.data.pagination.page, 2);
+    assert.notEqual(page1.body.data.notifications[0].id, page2.body.data.notifications[0].id);
+
+    // Đánh dấu 1 tin đã đọc và kiểm tra bộ lọc UNREAD / READ
+    await controller.setReadStatus(created[0].id, { student_id: '102230099', is_read: true });
+    const readOnly = await controller.listNotifications({ student_id: '102230099', read_status: 'READ' });
+    assert.equal(readOnly.body.data.notifications.length, 1);
+    assert.equal(readOnly.body.data.notifications[0].id, created[0].id);
+
+    const unreadOnly = await controller.listNotifications({ student_id: '102230099', read_status: 'UNREAD' });
+    assert.ok(unreadOnly.body.data.notifications.every((n) => n.id !== created[0].id));
+
+    // Đánh dấu tất cả đã đọc
+    const markAllRes = await controller.markAllRead({ student_id: '102230099' });
+    assert.equal(markAllRes.statusCode, 200);
+    assert.equal(markAllRes.body.status, 'success');
+
+    const unreadAfterAll = await controller.listNotifications({ student_id: '102230099', read_status: 'UNREAD' });
+    assert.equal(unreadAfterAll.body.data.notifications.length, 0);
+    assert.equal(unreadAfterAll.body.data.unread_total, 0);
+  });
 });

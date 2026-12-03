@@ -405,6 +405,20 @@ class NotificationRepository {
     );
   }
 
+  async getAllStudentStatusesMap(studentUuid, client = null) {
+    if (!isUuid(studentUuid)) {
+      return new Map();
+    }
+    const runner = client || this.db;
+    const { rows } = await runner.query(
+      `SELECT notification_id, is_read, read_at, is_acknowledged, acknowledged_at
+       FROM student_notifications
+       WHERE student_id = $1::uuid`,
+      [studentUuid]
+    );
+    return new Map(rows.map((r) => [String(r.notification_id), r]));
+  }
+
   async getStudentStatusesMap(studentUuid, notificationIds = [], client = null) {
     if (!isUuid(studentUuid) || !notificationIds || notificationIds.length === 0) {
       return new Map();
@@ -478,6 +492,35 @@ class NotificationRepository {
       is_read: Boolean(rows[0].is_read),
       read_at: rows[0].read_at instanceof Date ? rows[0].read_at.toISOString() : rows[0].read_at,
     };
+  }
+
+  async setAllReadStatus(studentIdentifier, notificationIds = null, client = null) {
+    const runner = client || this.db;
+    const student = await this.studentRepo.requireStudent(studentIdentifier, runner);
+    if (Array.isArray(notificationIds) && notificationIds.length > 0) {
+      const validIds = notificationIds.filter(isUuid);
+      if (validIds.length === 0) return { student_id: student.id, updated_count: 0 };
+      const { rowCount } = await runner.query(
+        `INSERT INTO student_notifications (student_id, notification_id, is_read, read_at)
+         SELECT $1::uuid, n_id, TRUE, NOW()
+         FROM UNNEST($2::uuid[]) AS n_id
+         ON CONFLICT (student_id, notification_id) DO UPDATE SET
+           is_read = TRUE,
+           read_at = COALESCE(student_notifications.read_at, NOW())`,
+        [student.id, validIds]
+      );
+      return { student_id: student.id, updated_count: rowCount || validIds.length };
+    }
+    const { rowCount } = await runner.query(
+      `INSERT INTO student_notifications (student_id, notification_id, is_read, read_at)
+       SELECT $1::uuid, n.id, TRUE, NOW()
+       FROM notifications n
+       ON CONFLICT (student_id, notification_id) DO UPDATE SET
+         is_read = TRUE,
+         read_at = COALESCE(student_notifications.read_at, NOW())`,
+      [student.id]
+    );
+    return { student_id: student.id, updated_count: rowCount || 0 };
   }
 
   async acknowledgeNotification(notificationId, studentIdentifier, client = null) {

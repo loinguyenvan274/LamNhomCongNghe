@@ -260,10 +260,11 @@ class NotificationController {
         data: {
           ...result,
           pagination: {
-            page: 1,
+            page: result.page || 1,
             limit: result.limit,
             total: result.total,
-            total_pages: Math.ceil((result.total || 1) / (result.limit || 10)),
+            total_pages: result.total_pages || Math.max(1, Math.ceil((result.total || 0) / (result.limit || 20))),
+            has_more: Boolean(result.has_more),
           },
         },
       },
@@ -640,6 +641,23 @@ class NotificationController {
     const isRead = payload.is_read !== undefined ? Boolean(payload.is_read) : true;
     const result = await this.repository.setReadStatus(id, studentId, isRead);
     return { statusCode: 200, body: { status: 'success', data: result } };
+  }
+
+  async markAllRead(payload = {}) {
+    const studentId = String(this._extractStudentIdentifier(payload) || '').trim();
+    if (!studentId) {
+      throw new ValidationError('Vui lòng cung cấp student_id hoặc student_code');
+    }
+    const notificationIds = Array.isArray(payload.notification_ids) ? payload.notification_ids : null;
+    const result = await this.repository.setAllReadStatus(studentId, notificationIds);
+    return {
+      statusCode: 200,
+      body: {
+        status: 'success',
+        message: 'Đã đánh dấu tất cả thông báo là đã đọc',
+        data: result,
+      },
+    };
   }
 
   async classifyPreview(payload = {}) {

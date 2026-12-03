@@ -26,9 +26,14 @@ Future<void> showAddReminderModal(
 
   final prefs = ref.read(quickReminderPreferencesProvider);
 
-  DateTime selectedDate =
-      notif.deadlineAt ?? DateTime.now().add(const Duration(days: 1));
-  String? activePresetId = notif.deadlineAt != null ? null : '1_day';
+  final now = DateTime.now();
+  final hasValidDeadline =
+      notif.deadlineAt != null && notif.deadlineAt!.toLocal().isAfter(now);
+  final Set<String> selectedPresetIds =
+      hasValidDeadline ? <String>{} : <String>{'1_day'};
+  final List<DateTime> customDates =
+      hasValidDeadline ? <DateTime>[notif.deadlineAt!.toLocal()] : <DateTime>[];
+  String? timeErrorMsg;
   bool syncToGoogleCalendar = prefs.autoSyncGoogleCalendarByDefault;
 
   final availablePresets = kAvailableQuickPresets
@@ -214,23 +219,33 @@ Future<void> showAddReminderModal(
                 ),
                 const SizedBox(height: 10),
 
-                // Quick presets
+                // Multi-select Quick presets
                 if (availablePresets.isNotEmpty) ...[
                   Row(
-                    children: const [
-                      Icon(
+                    children: [
+                      const Icon(
                         Icons.bolt_rounded,
                         size: 15,
                         color: WarmPearlColors.coralInk,
                       ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Gợi ý nhắc nhanh:',
+                      const SizedBox(width: 4),
+                      const Text(
+                        'Chọn một hoặc nhiều mốc nhắc:',
                         style: TextStyle(
                           fontFamily: WarmPearlTypography.displayFont,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: WarmPearlColors.inkSecondary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${selectedPresetIds.length + customDates.length} mốc',
+                        style: const TextStyle(
+                          fontFamily: WarmPearlTypography.displayFont,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: WarmPearlColors.appleBlue,
                         ),
                       ),
                     ],
@@ -240,12 +255,16 @@ Future<void> showAddReminderModal(
                     spacing: 6,
                     runSpacing: 6,
                     children: availablePresets.map((preset) {
-                      final isActive = activePresetId == preset.id;
+                      final isActive = selectedPresetIds.contains(preset.id);
                       return GestureDetector(
                         onTap: () {
                           setDlgState(() {
-                            activePresetId = preset.id;
-                            selectedDate = preset.calculateTargetDate();
+                            timeErrorMsg = null;
+                            if (isActive) {
+                              selectedPresetIds.remove(preset.id);
+                            } else {
+                              selectedPresetIds.add(preset.id);
+                            }
                           });
                         },
                         child: Container(
@@ -255,26 +274,39 @@ Future<void> showAddReminderModal(
                           ),
                           decoration: BoxDecoration(
                             color: isActive
-                                ? WarmPearlColors.coralSoft
-                                : Colors.white.withValues(alpha: 0.65),
+                                ? WarmPearlColors.appleBlueSoft
+                                : WarmPearlColors.contentCardBg,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: isActive
-                                  ? WarmPearlColors.coralBorder
-                                  : WarmPearlColors.glassBorder,
+                                  ? WarmPearlColors.appleBlueBorder
+                                  : WarmPearlColors.outerHairline,
                             ),
                           ),
-                          child: Text(
-                            preset.label,
-                            style: TextStyle(
-                              fontFamily: WarmPearlTypography.bodyFont,
-                              fontSize: 11.5,
-                              fontWeight:
-                                  isActive ? FontWeight.w700 : FontWeight.w600,
-                              color: isActive
-                                  ? WarmPearlColors.coralInk
-                                  : WarmPearlColors.inkSecondary,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isActive) ...[
+                                const Icon(
+                                  Icons.check_rounded,
+                                  size: 13,
+                                  color: WarmPearlColors.appleBlue,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Text(
+                                preset.label,
+                                style: TextStyle(
+                                  fontFamily: WarmPearlTypography.bodyFont,
+                                  fontSize: 11.5,
+                                  fontWeight:
+                                      isActive ? FontWeight.w700 : FontWeight.w600,
+                                  color: isActive
+                                      ? WarmPearlColors.appleBlue
+                                      : WarmPearlColors.inkSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       );
@@ -283,30 +315,101 @@ Future<void> showAddReminderModal(
                   const SizedBox(height: 12),
                 ],
 
-                // Date Time Picker Row
+                // Custom Date Time Chips
+                if (customDates.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: customDates.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final dt = entry.value;
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                        decoration: BoxDecoration(
+                          color: WarmPearlColors.coralSoft,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: WarmPearlColors.coralBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.schedule_rounded,
+                              size: 13,
+                              color: WarmPearlColors.coralInk,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              DateFormat('dd/MM/yyyy HH:mm').format(dt.toLocal()),
+                              style: const TextStyle(
+                                fontFamily: WarmPearlTypography.displayFont,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: WarmPearlColors.coralInk,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              onTap: () {
+                                setDlgState(() {
+                                  customDates.removeAt(idx);
+                                });
+                              },
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 14,
+                                color: WarmPearlColors.coralInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
+                // Add Custom Date Time Picker Button
                 GestureDetector(
                   onTap: () async {
+                    final nowLocal = DateTime.now();
+                    final todayFloor =
+                        DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+                    final seedDate = customDates.isNotEmpty
+                        ? customDates.last
+                        : nowLocal.add(const Duration(hours: 2));
                     final pickedDate = await showDatePicker(
                       context: ctx,
-                      initialDate: selectedDate,
-                      firstDate: DateTime.now().subtract(const Duration(days: 1)),
-                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                      initialDate:
+                          seedDate.isBefore(todayFloor) ? todayFloor : seedDate,
+                      firstDate: todayFloor,
+                      lastDate: nowLocal.add(const Duration(days: 365)),
                     );
                     if (pickedDate != null && ctx.mounted) {
                       final pickedTime = await showTimePicker(
                         context: ctx,
-                        initialTime: TimeOfDay.fromDateTime(selectedDate),
+                        initialTime: TimeOfDay.fromDateTime(seedDate),
                       );
                       if (pickedTime != null) {
+                        final candidate = DateTime(
+                          pickedDate.year,
+                          pickedDate.month,
+                          pickedDate.day,
+                          pickedTime.hour,
+                          pickedTime.minute,
+                        );
                         setDlgState(() {
-                          activePresetId = null;
-                          selectedDate = DateTime(
-                            pickedDate.year,
-                            pickedDate.month,
-                            pickedDate.day,
-                            pickedTime.hour,
-                            pickedTime.minute,
-                          );
+                          if (!candidate.isAfter(DateTime.now())) {
+                            timeErrorMsg =
+                                'Thời gian nhắc nhở phải ở tương lai (sau thời điểm hiện tại).';
+                          } else {
+                            timeErrorMsg = null;
+                            final already = customDates.any((d) =>
+                                d.difference(candidate).inMinutes.abs() < 1);
+                            if (!already) {
+                              customDates.add(candidate);
+                            }
+                          }
                         });
                       }
                     }
@@ -317,28 +420,29 @@ Future<void> showAddReminderModal(
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.75),
+                      color: WarmPearlColors.contentCardBg,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: WarmPearlColors.glassBorder),
+                      border: Border.all(color: WarmPearlColors.outerHairline),
                     ),
                     child: Row(
                       children: [
                         const Icon(
-                          Icons.event_rounded,
+                          Icons.add_alarm_rounded,
                           size: 18,
-                          color: WarmPearlColors.coralInk,
+                          color: WarmPearlColors.appleBlue,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          'Thời gian: ${DateFormat('dd/MM/yyyy HH:mm').format(selectedDate.toLocal())}',
-                          style: const TextStyle(
-                            fontFamily: WarmPearlTypography.displayFont,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: WarmPearlColors.inkPrimary,
+                        const Expanded(
+                          child: Text(
+                            'Thêm mốc thời gian tùy chỉnh',
+                            style: TextStyle(
+                              fontFamily: WarmPearlTypography.displayFont,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: WarmPearlColors.inkPrimary,
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         const Icon(
                           Icons.edit_calendar_rounded,
                           size: 16,
@@ -348,6 +452,18 @@ Future<void> showAddReminderModal(
                     ),
                   ),
                 ),
+                if (timeErrorMsg != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    timeErrorMsg!,
+                    style: const TextStyle(
+                      fontFamily: WarmPearlTypography.bodyFont,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: WarmPearlColors.rose,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
 
                 // Google Calendar Sync Switch
@@ -397,37 +513,73 @@ Future<void> showAddReminderModal(
                   onTap: () async {
                     final title = titleCtrl.text.trim();
                     if (title.isEmpty) return;
+
+                    final refNow = DateTime.now();
+                    final targets = <DateTime>[];
+                    for (final preset in availablePresets) {
+                      if (selectedPresetIds.contains(preset.id)) {
+                        targets.add(preset.calculateTargetDate(refNow));
+                      }
+                    }
+                    for (final custom in customDates) {
+                      if (custom.isAfter(refNow)) {
+                        targets.add(custom);
+                      }
+                    }
+
+                    if (targets.isEmpty) {
+                      setDlgState(() {
+                        timeErrorMsg =
+                            'Vui lòng chọn ít nhất 1 mốc nhắc nhở trong tương lai.';
+                      });
+                      return;
+                    }
+
+                    targets.sort((a, b) => a.compareTo(b));
                     Navigator.of(ctx).pop();
 
                     final studentId = session?.studentCode ?? '';
 
                     try {
-                      final res = await ref.read(dioProvider).post(
-                        '/api/v1/deadlines',
-                        data: {
-                          'student_id': studentId,
-                          'title': title,
-                          'course_code': courseCtrl.text.trim().isEmpty
-                              ? null
-                              : courseCtrl.text.trim(),
-                          'description': descCtrl.text.trim(),
-                          'due_date': selectedDate.toIso8601String(),
-                          'notification_id': notif.id.toString(),
-                          'item_type': 'REMINDER',
-                          'sync_google_calendar': syncToGoogleCalendar,
-                        },
-                      );
+                      bool anySynced = false;
+                      for (var i = 0; i < targets.length; i++) {
+                        final targetDt = targets[i];
+                        final suffix = targets.length > 1
+                            ? ' (${DateFormat('dd/MM HH:mm').format(targetDt.toLocal())})'
+                            : '';
+                        final res = await ref.read(dioProvider).post(
+                          '/api/v1/deadlines',
+                          data: {
+                            'student_id': studentId,
+                            'title': '$title$suffix',
+                            'course_code': courseCtrl.text.trim().isEmpty
+                                ? null
+                                : courseCtrl.text.trim(),
+                            'description': descCtrl.text.trim(),
+                            // Always send UTC ISO string with Z so Docker backend never shifts by 7h
+                            'due_date': targetDt.toUtc().toIso8601String(),
+                            'notification_id': notif.id.toString(),
+                            'item_type': 'REMINDER',
+                            'sync_google_calendar': syncToGoogleCalendar,
+                          },
+                        );
+                        if (res.data['data']?['google_calendar_synced'] == true ||
+                            res.data['google_calendar_synced'] == true) {
+                          anySynced = true;
+                        }
+                      }
 
                       ref.invalidate(deadlinesListProvider);
 
                       if (context.mounted) {
-                        final isSynced = res.data['data']?['google_calendar_synced'] == true ||
-                            res.data['google_calendar_synced'] == true;
+                        final countText = targets.length > 1
+                            ? '${targets.length} mốc nhắc nhở'
+                            : 'nhắc nhở';
 
-                        if (isSynced) {
+                        if (anySynced) {
                           AppToast.showSuccess(
                             context,
-                            '⏰ Đã thêm nhắc việc và tự động đồng bộ Google Calendar',
+                            '⏰ Đã thêm $countText và tự động đồng bộ Google Calendar',
                             actionLabel: 'Xem ngay',
                             onAction: () =>
                                 context.go('/deadlines?scope=personal'),
@@ -435,14 +587,14 @@ Future<void> showAddReminderModal(
                         } else if (syncToGoogleCalendar) {
                           AppToast.showInfo(
                             context,
-                            '⏰ Đã lưu nhắc việc. (Lưu ý: Chưa liên kết Google Calendar trong Cài đặt)',
+                            '⏰ Đã lưu $countText. (Lưu ý: Chưa liên kết Google Calendar trong Cài đặt)',
                             actionLabel: 'Kết nối',
                             onAction: () => context.go('/profile'),
                           );
                         } else {
                           AppToast.showSuccess(
                             context,
-                            '⏰ Đã thêm nhắc nhở: "$title"',
+                            '⏰ Đã thêm $countText: "$title"',
                             actionLabel: 'Xem ngay',
                             onAction: () =>
                                 context.go('/deadlines?scope=personal'),

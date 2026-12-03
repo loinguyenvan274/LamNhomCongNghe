@@ -354,6 +354,13 @@ async function notificationRouter(req, res, controller) {
       return;
     }
 
+    if ((req.method === 'POST' || req.method === 'PATCH') && pathname === '/api/v1/notifications/read-all') {
+      const body = await readJsonBody(req);
+      const result = await controller.markAllRead({ ...queryParams, ...body });
+      sendJson(res, result.statusCode, result.body);
+      return;
+    }
+
     const readMatch = pathname.match(/^\/api\/v1\/notifications\/([^/]+)\/read$/);
     if (req.method === 'PATCH' && readMatch) {
       const id = readMatch[1];

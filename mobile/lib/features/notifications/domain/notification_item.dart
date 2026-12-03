@@ -105,10 +105,14 @@ class NotificationPage {
     required this.page,
     required this.totalPages,
     required this.total,
+    this.unreadTotal = 0,
+    this.hasMore = false,
   });
 
   final List<NotificationItem> items;
   final int page;
   final int totalPages;
   final int total;
+  final int unreadTotal;
+  final bool hasMore;
 }

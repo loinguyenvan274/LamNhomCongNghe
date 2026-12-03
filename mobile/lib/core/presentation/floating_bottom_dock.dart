@@ -1,10 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'spotlight_search_overlay.dart';
 import 'warm_pearl_tokens.dart';
 
 /// Floating Bottom Liquid Glass Dock + Detached Spotlight Orb.
-/// Strictly implements the Warm Pearl iOS 26 Liquid Glass 4-tab specification.
+/// Implements Apple White-Dominant Liquid Glass 4 rules (Dual-Rim Border + Blur 24 + Accent Pill 12%).
 class FloatingBottomDock extends StatelessWidget {
   const FloatingBottomDock({
     super.key,
@@ -23,81 +25,100 @@ class FloatingBottomDock extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         children: [
-          // 4-Tab Liquid Glass Dock Pill
+          // 4-Tab Liquid Glass Dock Pill (Blur 24 + Dual-Rim Border)
           Expanded(
             child: Container(
               height: 62,
-              padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: WarmPearlColors.dockBg,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: WarmPearlColors.glassBorderStrong,
-                  width: 1,
-                ),
                 boxShadow: WarmPearlShadows.dock,
               ),
-              child: Stack(
-                children: [
-                  // Sliding lens behind active tab
-                  AnimatedAlign(
-                    alignment: _calculateLensAlignment(selectedIndex),
-                    duration: const Duration(milliseconds: 360),
-                    curve: WarmPearlMotion.spring,
-                    child: FractionallySizedBox(
-                      widthFactor: 0.25,
-                      heightFactor: 1.0,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: WarmPearlGradients.dockLens,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: WarmPearlColors.coralBorder,
-                            width: 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: WarmPearlBlurs.dock,
+                    sigmaY: WarmPearlBlurs.dock,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: WarmPearlColors.dockBg,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: WarmPearlColors.outerHairline,
+                        width: 1,
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        // Inner Top Highlight (Dual-Rim Specular)
+                        Positioned(
+                          top: 0,
+                          left: 20,
+                          right: 20,
+                          child: IgnorePointer(
+                            child: Container(
+                              height: 1,
+                              color: WarmPearlColors.innerHighlight,
+                            ),
                           ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x24FF5A36),
-                              blurRadius: 10,
-                              offset: Offset(0, 3),
+                        ),
+                        // Sliding lens behind active tab (#007AFF at 12% opacity)
+                        AnimatedAlign(
+                          alignment: _calculateLensAlignment(selectedIndex),
+                          duration: const Duration(milliseconds: 360),
+                          curve: WarmPearlMotion.spring,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.25,
+                            heightFactor: 1.0,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: WarmPearlColors.appleBlueSoft,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: WarmPearlColors.appleBlueBorder,
+                                  width: 0.8,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // 4 Tab buttons
+                        Row(
+                          children: [
+                            _buildDockItem(
+                              index: 0,
+                              icon: Icons.feed_outlined,
+                              activeIcon: Icons.feed_rounded,
+                              label: 'Bảng tin',
+                            ),
+                            _buildDockItem(
+                              index: 1,
+                              icon: Icons.school_outlined,
+                              activeIcon: Icons.school_rounded,
+                              label: 'Học phần',
+                            ),
+                            _buildDockItem(
+                              index: 2,
+                              icon: Icons.check_box_outlined,
+                              activeIcon: Icons.check_box_rounded,
+                              label: 'Hạn & Nhắc',
+                              badgeCount: pendingCount,
+                            ),
+                            _buildDockItem(
+                              index: 3,
+                              icon: Icons.person_outline_rounded,
+                              activeIcon: Icons.person_rounded,
+                              label: 'Hồ sơ',
                             ),
                           ],
                         ),
-                      ),
+                      ],
                     ),
                   ),
-
-                  // 4 Tab buttons
-                  Row(
-                    children: [
-                      _buildDockItem(
-                        index: 0,
-                        icon: Icons.feed_outlined,
-                        activeIcon: Icons.feed_rounded,
-                        label: 'Bảng tin',
-                      ),
-                      _buildDockItem(
-                        index: 1,
-                        icon: Icons.school_outlined,
-                        activeIcon: Icons.school_rounded,
-                        label: 'Học phần',
-                      ),
-                      _buildDockItem(
-                        index: 2,
-                        icon: Icons.check_box_outlined,
-                        activeIcon: Icons.check_box_rounded,
-                        label: 'Hạn & Nhắc',
-                        badgeCount: pendingCount,
-                      ),
-                      _buildDockItem(
-                        index: 3,
-                        icon: Icons.person_outline_rounded,
-                        activeIcon: Icons.person_rounded,
-                        label: 'Hồ sơ',
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -150,7 +171,7 @@ class FloatingBottomDock extends StatelessWidget {
                   isActive ? activeIcon : icon,
                   size: 20,
                   color: isActive
-                      ? WarmPearlColors.coralInk
+                      ? WarmPearlColors.appleBlue
                       : WarmPearlColors.inkMuted,
                 ),
                 const SizedBox(height: 3),
@@ -163,7 +184,7 @@ class FloatingBottomDock extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.1,
                     color: isActive
-                        ? WarmPearlColors.coralInk
+                        ? WarmPearlColors.appleBlue
                         : WarmPearlColors.inkMuted,
                   ),
                 ),
@@ -236,18 +257,31 @@ class _SpotlightGlassOrbState extends State<_SpotlightGlassOrb> {
           height: 62,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: WarmPearlColors.dockBg,
-            border: Border.all(
-              color: WarmPearlColors.glassBorderStrong,
-              width: 1,
-            ),
             boxShadow: WarmPearlShadows.dock,
           ),
-          alignment: Alignment.center,
-          child: const Icon(
-            Icons.search_rounded,
-            size: 24,
-            color: WarmPearlColors.inkPrimary,
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: WarmPearlBlurs.dock,
+                sigmaY: WarmPearlBlurs.dock,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: WarmPearlColors.dockBg,
+                  border: Border.all(
+                    color: WarmPearlColors.outerHairline,
+                    width: 1,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.search_rounded,
+                  size: 24,
+                  color: WarmPearlColors.inkPrimary,
+                ),
+              ),
+            ),
           ),
         ),
       ),

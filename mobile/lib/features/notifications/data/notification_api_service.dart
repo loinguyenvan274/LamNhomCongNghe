@@ -10,9 +10,11 @@ class NotificationApiService {
 
   Future<NotificationPage> fetchNotifications({
     int page = 1,
-    int limit = 50,
+    int limit = 20,
     String? studentId,
     String? sourceChannel,
+    String? search,
+    String? readStatus,
   }) async {
     final query = <String, dynamic>{
       'page': page,
@@ -21,6 +23,12 @@ class NotificationApiService {
     };
     if (sourceChannel != null && sourceChannel.isNotEmpty && sourceChannel != 'ALL') {
       query['source_channel'] = sourceChannel;
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+    if (readStatus != null && readStatus.isNotEmpty && readStatus != 'ALL') {
+      query['read_status'] = readStatus;
     }
 
     final response = await _dio.get<Map<String, dynamic>>(
@@ -42,16 +50,26 @@ class NotificationApiService {
       }
     }
 
+    final resolvedPage = (pagination['page'] as num?)?.toInt() ?? page;
+    final resolvedTotal = (pagination['total'] as num?)?.toInt() ?? dedupedItems.length;
+    final resolvedTotalPages =
+        (pagination['total_pages'] as num?)?.toInt() ??
+        (resolvedTotal / limit).ceil().clamp(1, 1 << 31);
+    final resolvedHasMore =
+        pagination['has_more'] == true ||
+        payload['has_more'] == true ||
+        resolvedPage < resolvedTotalPages;
+    final resolvedUnreadTotal =
+        (payload['unread_total'] as num?)?.toInt() ??
+        dedupedItems.where((n) => !n.isRead).length;
+
     return NotificationPage(
       items: dedupedItems,
-      page: (pagination['page'] as num?)?.toInt() ?? page,
-      totalPages:
-          (pagination['total_pages'] as num?)?.toInt() ??
-          (((pagination['total'] as num?)?.toInt() ?? dedupedItems.length) /
-                  limit)
-              .ceil()
-              .clamp(1, 1 << 31),
-      total: (pagination['total'] as num?)?.toInt() ?? dedupedItems.length,
+      page: resolvedPage,
+      totalPages: resolvedTotalPages,
+      total: resolvedTotal,
+      unreadTotal: resolvedUnreadTotal,
+      hasMore: resolvedHasMore,
     );
   }
 
@@ -81,6 +99,13 @@ class NotificationApiService {
         'student_id': studentId ?? '',
         'is_read': isRead,
       },
+    );
+  }
+
+  Future<void> markAllAsRead({required String studentId}) async {
+    await _dio.post<void>(
+      '/api/v1/notifications/read-all',
+      data: {'student_id': studentId},
     );
   }
 

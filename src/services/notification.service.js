@@ -664,9 +664,18 @@ class NotificationService {
     category = null,
     categories = null,
     search = null,
-    limit = 50,
-    offset = 0,
+    read_status = null,
+    page = 1,
+    limit = 20,
+    offset = null,
   } = {}) {
+    const parsedLimit = Math.max(1, Math.min(200, parseInt(limit, 10) || 20));
+    const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+    const parsedOffset =
+      offset !== null && offset !== undefined && offset !== ''
+        ? Math.max(0, parseInt(offset, 10) || 0)
+        : (parsedPage - 1) * parsedLimit;
+
     let list = await this.notificationRepo.listAllNotifications();
 
     let sId = null;
@@ -778,10 +787,24 @@ class NotificationService {
       return true;
     });
 
-    const paged = list.slice(offset, offset + limit);
     const statusMap = sId
-      ? await this.notificationRepo.getStudentStatusesMap(sId, paged.map((n) => n.id))
+      ? await this.notificationRepo.getAllStudentStatusesMap(sId)
       : new Map();
+
+    const readStatusNorm = String(read_status || 'ALL').trim().toUpperCase();
+    const unreadTotal = list.reduce((acc, n) => {
+      const record = statusMap.get(String(n.id));
+      return acc + (record && record.is_read ? 0 : 1);
+    }, 0);
+
+    if (readStatusNorm === 'UNREAD') {
+      list = list.filter((n) => !statusMap.get(String(n.id))?.is_read);
+    } else if (readStatusNorm === 'READ') {
+      list = list.filter((n) => Boolean(statusMap.get(String(n.id))?.is_read));
+    }
+
+    const total = list.length;
+    const paged = list.slice(parsedOffset, parsedOffset + parsedLimit);
 
     const items = paged.map((n) => {
       const record = statusMap.get(String(n.id));
@@ -793,10 +816,17 @@ class NotificationService {
       };
     });
 
+    const totalPages = Math.max(1, Math.ceil(total / parsedLimit));
+    const currentPage = Math.floor(parsedOffset / parsedLimit) + 1;
+
     return {
-      total: list.length,
-      limit,
-      offset,
+      total,
+      unread_total: unreadTotal,
+      page: currentPage,
+      limit: parsedLimit,
+      offset: parsedOffset,
+      has_more: parsedOffset + items.length < total,
+      total_pages: totalPages,
       notifications: items,
     };
   }

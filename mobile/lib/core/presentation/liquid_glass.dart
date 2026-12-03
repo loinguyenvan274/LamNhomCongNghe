@@ -119,7 +119,7 @@ class LiquidGlassContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolvedRadius = BorderRadius.circular(borderRadius);
     final resolvedBorderColor =
-        borderColor ?? Colors.white.withValues(alpha: borderOpacity);
+        borderColor ?? WarmPearlColors.outerHairline;
 
     final BoxDecoration surfaceDecoration;
     if (gradientColors != null && gradientColors!.isNotEmpty) {

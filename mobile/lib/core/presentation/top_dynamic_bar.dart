@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -114,14 +116,25 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: WarmPearlColors.topPillBg,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: WarmPearlColors.glassBorderStrong, width: 1),
           boxShadow: WarmPearlShadows.glass,
         ),
-        child: Row(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(
+              sigmaX: WarmPearlBlurs.glass,
+              sigmaY: WarmPearlBlurs.glass,
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: WarmPearlColors.topPillBg,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: WarmPearlColors.outerHairline, width: 1),
+              ),
+              child: Row(
           children: [
             // Left identity block (tap -> profile info)
             Expanded(
@@ -273,6 +286,9 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
           ],
         ),
       ),
+    ),
+    ),
+    ),
     );
   }
 
@@ -329,9 +345,9 @@ class _GlassCircularIconButtonState extends State<_GlassCircularIconButton> {
           height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: const Color(0xADFFFFFF), // 0.68
+            color: WarmPearlColors.glassBg,
             border: Border.all(
-              color: const Color(0xEBFFFFFF), // 0.92
+              color: WarmPearlColors.outerHairline,
               width: 1,
             ),
             boxShadow: WarmPearlShadows.glassSm,

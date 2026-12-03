@@ -94,16 +94,44 @@ final feedSearchQueryProvider =
   FeedSearchQueryNotifier.new,
 );
 
+enum ReadStatusFilter {
+  all,
+  unread,
+  read,
+}
+
+class ReadStatusFilterNotifier extends Notifier<ReadStatusFilter> {
+  @override
+  ReadStatusFilter build() => ReadStatusFilter.all;
+
+  void setFilter(ReadStatusFilter filter) {
+    state = filter;
+  }
+}
+
+final readStatusFilterProvider =
+    NotifierProvider<ReadStatusFilterNotifier, ReadStatusFilter>(
+  ReadStatusFilterNotifier.new,
+);
+
 final notificationFeedProvider = FutureProvider.autoDispose<NotificationPage>((
   ref,
 ) {
   final authState = ref.watch(authControllerProvider);
   final studentId = authState.session?.studentCode ?? '';
   final category = ref.watch(selectedCategoryProvider);
+  final readStatus = ref.watch(readStatusFilterProvider);
+  final readStatusParam = switch (readStatus) {
+    ReadStatusFilter.all => 'ALL',
+    ReadStatusFilter.unread => 'UNREAD',
+    ReadStatusFilter.read => 'READ',
+  };
   return ref.watch(notificationRepositoryProvider).fetchNotifications(
     studentId: studentId,
     sourceChannel: category == 'ALL' ? null : category,
-    limit: 100,
+    readStatus: readStatusParam,
+    page: 1,
+    limit: 20,
   );
 });
 
@@ -114,8 +142,11 @@ final notificationsProvider =
 });
 
 final unreadNotificationsCountProvider = Provider.autoDispose<int>((ref) {
-  final notifs = ref.watch(notificationsProvider).asData?.value ?? [];
-  return notifs.where((n) => !n.isRead).length;
+  final page = ref.watch(notificationFeedProvider).asData?.value;
+  if (page == null) return 0;
+  return page.unreadTotal > 0
+      ? page.unreadTotal
+      : page.items.where((n) => !n.isRead).length;
 });
 
 final urgentNotificationProvider =

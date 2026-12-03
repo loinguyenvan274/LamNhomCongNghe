@@ -26,6 +26,100 @@ class NotificationDetailPage extends ConsumerStatefulWidget {
 class _NotificationDetailPageState
     extends ConsumerState<NotificationDetailPage> {
   bool _isTogglingRead = false;
+  bool _autoMarkedRead = false;
+
+  void _autoMarkReadIfNeeded(NotificationItem item) {
+    if (_autoMarkedRead || item.isRead) return;
+    _autoMarkedRead = true;
+
+    final studentId = ref.read(authControllerProvider).session?.studentCode ?? '';
+    if (studentId.isEmpty) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await ref.read(notificationRepositoryProvider).setReadStatus(
+              item.id,
+              isRead: true,
+              studentId: studentId,
+            );
+        ref.invalidate(notificationDetailProvider(widget.notificationId));
+        ref.invalidate(notificationFeedProvider);
+      } catch (_) {}
+    });
+  }
+
+  bool _isDownloadableFileUrl(String url, String title) {
+    final lowerUrl = url.toLowerCase();
+    final lowerTitle = title.toLowerCase();
+    const fileExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip', '.rar', '.7z', '.csv'];
+    if (fileExts.any((ext) => lowerUrl.contains(ext) || lowerTitle.endsWith(ext))) {
+      return true;
+    }
+    return lowerUrl.contains('export=download') ||
+        lowerUrl.contains('/files/') ||
+        lowerUrl.contains('/download');
+  }
+
+  Widget _buildFormattedBodyText(String rawText) {
+    final lines = rawText
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+    if (lines.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: lines.map((line) {
+        final isBullet = line.startsWith('- ') ||
+            line.startsWith('* ') ||
+            line.startsWith('• ');
+        if (isBullet) {
+          final content = line.substring(2).trim();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 6, right: 8),
+                  child: Icon(
+                    Icons.circle,
+                    size: 5,
+                    color: WarmPearlColors.appleBlue,
+                  ),
+                ),
+                Expanded(
+                  child: SelectableText(
+                    content,
+                    style: const TextStyle(
+                      fontFamily: WarmPearlTypography.bodyFont,
+                      fontSize: 14,
+                      height: 1.55,
+                      color: WarmPearlColors.inkPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: SelectableText(
+            line,
+            style: const TextStyle(
+              fontFamily: WarmPearlTypography.bodyFont,
+              fontSize: 14,
+              height: 1.6,
+              color: WarmPearlColors.inkPrimary,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
 
   void _handleBack(BuildContext context) {
     if (context.canPop()) {
@@ -138,6 +232,7 @@ class _NotificationDetailPageState
               ),
             ),
             data: (item) {
+              _autoMarkReadIfNeeded(item);
               final isFb = item.sourceChannel == 'FB_CTSV' ||
                   item.sourceChannel == 'FB_TUVAN_SV' ||
                   (item.sourceUrl != null &&
@@ -361,34 +456,28 @@ class _NotificationDetailPageState
                       ),
                       const SizedBox(height: 18),
 
-                      // Content Box
+                      // Content Box (#FFFFFF solid card on #F5F5F7)
                       Container(
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.8),
+                          color: WarmPearlColors.contentCardBg,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: WarmPearlColors.glassBorderStrong,
+                            color: WarmPearlColors.outerHairline,
                             width: 1,
                           ),
                           boxShadow: WarmPearlShadows.glassSm,
                         ),
-                        child: SelectableText(
+                        child: _buildFormattedBodyText(
                           item.content.isNotEmpty ? item.content : item.summary,
-                          style: const TextStyle(
-                            fontFamily: WarmPearlTypography.bodyFont,
-                            fontSize: 14,
-                            height: 1.6,
-                            color: WarmPearlColors.inkPrimary,
-                          ),
                         ),
                       ),
                       const SizedBox(height: 18),
 
-                      // Attachments Section
+                      // Attachments Section (Phân biệt Tệp tải về vs Liên kết Web)
                       if (item.attachments.isNotEmpty) ...[
                         const Text(
-                          'Tệp đính kèm',
+                          'Tệp đính kèm & Liên kết',
                           style: TextStyle(
                             fontFamily: WarmPearlTypography.displayFont,
                             fontSize: 14,
@@ -400,8 +489,9 @@ class _NotificationDetailPageState
                         ...item.attachments.map((att) {
                           final attMap = att is Map ? att : {};
                           final title =
-                              attMap['title']?.toString() ?? 'Tệp đính kèm';
+                              attMap['title']?.toString() ?? 'Liên kết đính kèm';
                           final url = attMap['url']?.toString() ?? '';
+                          final isFile = _isDownloadableFileUrl(url, title);
 
                           return GestureDetector(
                             onTap: () => _openUrl(url),
@@ -409,41 +499,68 @@ class _NotificationDetailPageState
                               margin: const EdgeInsets.only(bottom: 8),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
-                                vertical: 10,
+                                vertical: 11,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.75),
+                                color: WarmPearlColors.contentCardBg,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: WarmPearlColors.glassBorder,
+                                  color: WarmPearlColors.outerHairline,
                                 ),
+                                boxShadow: WarmPearlShadows.glassSm,
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(
-                                    Icons.attach_file_rounded,
+                                  Icon(
+                                    isFile
+                                        ? Icons.description_rounded
+                                        : Icons.link_rounded,
                                     size: 18,
-                                    color: WarmPearlColors.coralInk,
+                                    color: isFile
+                                        ? WarmPearlColors.coralInk
+                                        : WarmPearlColors.appleBlue,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Expanded(
-                                    child: Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily:
-                                            WarmPearlTypography.displayFont,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: WarmPearlColors.inkPrimary,
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontFamily: WarmPearlTypography
+                                                .displayFont,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: WarmPearlColors.inkPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          isFile
+                                              ? 'Tệp đính kèm • Nhấn để tải về'
+                                              : 'Liên kết web • Mở trình duyệt',
+                                          style: const TextStyle(
+                                            fontFamily:
+                                                WarmPearlTypography.bodyFont,
+                                            fontSize: 10.5,
+                                            color: WarmPearlColors.inkMuted,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  const Icon(
-                                    Icons.download_rounded,
-                                    size: 16,
-                                    color: WarmPearlColors.inkMuted,
+                                  Icon(
+                                    isFile
+                                        ? Icons.download_rounded
+                                        : Icons.open_in_new_rounded,
+                                    size: 17,
+                                    color: isFile
+                                        ? WarmPearlColors.coralInk
+                                        : WarmPearlColors.appleBlue,
                                   ),
                                 ],
                               ),
@@ -517,20 +634,22 @@ class _NotificationDetailPageState
                         children: [
                           GestureDetector(
                             onTap: () => _handleBack(context),
+                            behavior: HitTestBehavior.opaque,
                             child: Container(
-                              width: 36,
-                              height: 36,
+                              width: 44,
+                              height: 44,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Colors.white.withValues(alpha: 0.8),
+                                color: WarmPearlColors.contentCardBg,
                                 border: Border.all(
-                                  color: WarmPearlColors.glassBorderStrong,
+                                  color: WarmPearlColors.outerHairline,
                                 ),
+                                boxShadow: WarmPearlShadows.glassSm,
                               ),
                               alignment: Alignment.center,
                               child: const Icon(
                                 Icons.arrow_back_rounded,
-                                size: 18,
+                                size: 20,
                                 color: WarmPearlColors.inkPrimary,
                               ),
                             ),
