@@ -141,19 +141,27 @@ class _MainNavigationScaffold extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
-            // Centered content column:
-            // Mobile (< 768px): Full 100% width, no outer borders, scrolls naturally
-            // Desktop (>= 768px): Spacious centered column (maxWidth: 720px)
+            // Centered content column scrolling UNDERNEATH floating TopDynamicBar & FloatingBottomDock
             Positioned.fill(
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    children: [
-                      const SafeArea(bottom: false, child: TopDynamicBar()),
-                      Expanded(child: child),
-                    ],
+                  child: child,
+                ),
+              ),
+            ),
+            // Floating Top Dynamic Liquid Glass Bar:
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: const TopDynamicBar(),
                   ),
                 ),
               ),

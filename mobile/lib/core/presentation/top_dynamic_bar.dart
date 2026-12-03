@@ -114,7 +114,7 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
         : 'sv.dut';
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
@@ -130,9 +130,17 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: WarmPearlColors.topPillBg,
+                color: const Color(0x8FFFFFFF), // Translucent Liquid Glass seeing content below
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(color: WarmPearlColors.outerHairline, width: 1),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xB8FFFFFF),
+                    Color(0x78FFFFFF),
+                  ],
+                ),
               ),
               child: Row(
           children: [
@@ -345,7 +353,7 @@ class _GlassCircularIconButtonState extends State<_GlassCircularIconButton> {
           height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: WarmPearlColors.glassBg,
+            color: const Color(0x9EFFFFFF),
             border: Border.all(
               color: WarmPearlColors.outerHairline,
               width: 1,

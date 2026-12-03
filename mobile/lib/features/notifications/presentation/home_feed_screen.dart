@@ -232,6 +232,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final urgentNotif = ref.watch(urgentNotificationProvider);
 
     return RefreshIndicator(
+      edgeOffset: 72,
       onRefresh: () async {
         try {
           await ref.read(dioProvider).post('/api/v1/crawler/trigger');
@@ -246,7 +247,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 120),
+        padding: const EdgeInsets.fromLTRB(14, 78, 14, 120),
         children: [
           // 1. CONDITIONAL URGENT ALERT CARD (Only when real emergency exists)
           if (urgentNotif != null) ...[

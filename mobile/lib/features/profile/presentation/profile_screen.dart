@@ -242,7 +242,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return ListView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 120),
+      padding: const EdgeInsets.fromLTRB(14, 78, 14, 120),
       children: [
         // 2-Segment Switcher (Hồ sơ sinh viên | Cài đặt & Đồng bộ)
         Container(
