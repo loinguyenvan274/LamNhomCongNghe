@@ -1,6 +1,5 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -241,13 +240,6 @@ class _NotificationDetailPageState
     }
   }
 
-  Future<void> _copyUrl(String urlString) async {
-    await Clipboard.setData(ClipboardData(text: urlString));
-    if (mounted) {
-      AppToast.showSuccess(context, 'Đã sao chép liên kết bài viết');
-    }
-  }
-
   Future<void> _toggleRead(NotificationItem item) async {
     if (_isTogglingRead) return;
     setState(() => _isTogglingRead = true);
@@ -354,67 +346,33 @@ class _NotificationDetailPageState
                     padding: const EdgeInsets.fromLTRB(16, 78, 16, 98),
                     physics: const BouncingScrollPhysics(),
                     children: [
-                      // Meta Badges Row
-                      Row(
-                        children: [
-                          Container(
+                      // Optional Course Code Chip (only when notification belongs to a course class)
+                      if (item.courseCode != null &&
+                          item.courseCode!.isNotEmpty) ...[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
+                              horizontal: 10,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: isFb
-                                  ? WarmPearlColors.fbSoft
-                                  : WarmPearlColors.coralSoft,
-                              borderRadius: BorderRadius.circular(8),
+                              color: WarmPearlColors.violetSoft,
+                              borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              item.sourceTitle,
-                              style: TextStyle(
+                              item.courseCode!,
+                              style: const TextStyle(
                                 fontFamily: WarmPearlTypography.displayFont,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: isFb
-                                    ? WarmPearlColors.fbBlue
-                                    : WarmPearlColors.coralInk,
+                                color: WarmPearlColors.violet,
                               ),
                             ),
                           ),
-                          if (item.courseCode != null &&
-                              item.courseCode!.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: WarmPearlColors.violetSoft,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                item.courseCode!,
-                                style: const TextStyle(
-                                  fontFamily: WarmPearlTypography.displayFont,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: WarmPearlColors.violet,
-                                ),
-                              ),
-                            ),
-                          ],
-                          const Spacer(),
-                          Text(
-                            item.formattedPublishedAt,
-                            style: const TextStyle(
-                              fontFamily: WarmPearlTypography.bodyFont,
-                              fontSize: 11,
-                              color: WarmPearlColors.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
 
                       // Title
                       Text(
@@ -428,134 +386,7 @@ class _NotificationDetailPageState
                           height: 1.3,
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // 3-Button Action Bar
-                      Row(
-                        children: [
-                          // Thêm nhắc nhở
-                          Expanded(
-                            flex: 3,
-                            child: GestureDetector(
-                              onTap: () => showAddReminderModal(
-                                context,
-                                ref,
-                                item,
-                                session,
-                              ),
-                              child: Container(
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  gradient: WarmPearlGradients.coralButton,
-                                  borderRadius: BorderRadius.circular(999),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: WarmPearlColors.coralGlow,
-                                      blurRadius: 14,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                alignment: Alignment.center,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: const [
-                                    Icon(
-                                      Icons.alarm_add_rounded,
-                                      size: 16,
-                                      color: Colors.white,
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'Thêm nhắc nhở',
-                                      style: TextStyle(
-                                        fontFamily:
-                                            WarmPearlTypography.displayFont,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-
-                          // Mở bài viết
-                          Expanded(
-                            flex: 3,
-                            child: GestureDetector(
-                              onTap: () => _openUrl(realUrl),
-                              child: Container(
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.75),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: WarmPearlColors.glassBorderStrong,
-                                  ),
-                                  boxShadow: WarmPearlShadows.glassSm,
-                                ),
-                                alignment: Alignment.center,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      isFb
-                                          ? Icons.facebook_rounded
-                                          : Icons.open_in_new_rounded,
-                                      size: 16,
-                                      color: isFb
-                                          ? WarmPearlColors.fbBlue
-                                          : WarmPearlColors.inkPrimary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isFb ? 'Xem Facebook' : 'Mở bài viết',
-                                      style: TextStyle(
-                                        fontFamily:
-                                            WarmPearlTypography.displayFont,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: isFb
-                                            ? WarmPearlColors.fbBlue
-                                            : WarmPearlColors.inkPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-
-                          // Copy Link Icon Button
-                          GestureDetector(
-                            onTap: () => _copyUrl(realUrl),
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white.withValues(alpha: 0.75),
-                                border: Border.all(
-                                  color: WarmPearlColors.glassBorderStrong,
-                                ),
-                                boxShadow: WarmPearlShadows.glassSm,
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.copy_rounded,
-                                size: 16,
-                                color: WarmPearlColors.inkPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 14),
 
                       // Content Box (#FFFFFF solid card on #F5F5F7)
                       Container(

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +11,6 @@ import '../../../core/presentation/app_toast.dart';
 import '../../../core/presentation/empty_glass_card.dart';
 import '../../../core/presentation/warm_pearl_tokens.dart';
 import '../../auth/presentation/auth_controller.dart';
-import '../../deadlines/presentation/deadlines_screen.dart';
 import '../../reminds/presentation/add_reminder_modal.dart';
 import '../domain/notification_item.dart';
 import 'follow_fanpage_sheet.dart';
@@ -23,7 +24,6 @@ class HomeFeedScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
-  bool _isCategoryDrawerOpen = false;
   bool _isConfirmingAck = false;
   bool _isMarkingAllRead = false;
   bool _isLoadingMore = false;
@@ -211,6 +211,84 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     }
   }
 
+  Future<void> _toggleReadQuick(NotificationItem item) async {
+    final studentId = ref.read(authControllerProvider).session?.studentCode ?? '';
+    if (studentId.isEmpty) return;
+
+    final nextRead = !item.isRead;
+    try {
+      await ref.read(notificationRepositoryProvider).setReadStatus(
+            item.id,
+            isRead: nextRead,
+            studentId: studentId,
+          );
+      ref.invalidate(notificationFeedProvider);
+      if (mounted) {
+        AppToast.showSuccess(
+          context,
+          nextRead ? 'Đã đánh dấu đã đọc' : 'Đã đánh dấu chưa đọc',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppToast.showError(context, 'Không thể cập nhật trạng thái đọc');
+      }
+    }
+  }
+
+  String _toSentenceCase(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return trimmed;
+
+    var upperCount = 0;
+    var lowerCount = 0;
+    for (final rune in trimmed.runes) {
+      final ch = String.fromCharCode(rune);
+      final upper = ch.toUpperCase();
+      final lower = ch.toLowerCase();
+      if (upper != lower) {
+        if (ch == upper) {
+          upperCount++;
+        } else {
+          lowerCount++;
+        }
+      }
+    }
+
+    // Preserve mixed-case titles unless predominantly ALL CAPS
+    if (upperCount <= lowerCount * 1.5 || upperCount < 4) {
+      return trimmed;
+    }
+
+    var text = trimmed.toLowerCase();
+
+    // Capitalize first alphabetic character (even after [, (, ", whitespace)
+    final firstLetterIdx = text.indexOf(RegExp(r'[a-zà-ỹ]'));
+    if (firstLetterIdx != -1) {
+      text = text.substring(0, firstLetterIdx) +
+          text[firstLetterIdx].toUpperCase() +
+          text.substring(firstLetterIdx + 1);
+    }
+
+    // Preserve common DUT acronyms & semester/course tokens cleanly
+    text = text
+        .replaceAllMapped(
+          RegExp(r'\b(dut|ctsv|sv|đhbk|đhđn|cntt|toeic|ielts|vstep|bđcl|gdqp|gdđh|clb|ktx)\b'),
+          (m) => m[1]!.toUpperCase(),
+        )
+        .replaceAll('đt&bđcl', 'ĐT&BĐCL')
+        .replaceAllMapped(
+          RegExp(r'\bhk([123]|i{1,3})\b'),
+          (m) => 'HK${m[1]!.toUpperCase()}',
+        )
+        .replaceAllMapped(
+          RegExp(r'\b([a-z]{2,4}\d{3,4})\b'),
+          (m) => m[1]!.toUpperCase(),
+        );
+
+    return text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final selectedCategory = ref.watch(selectedCategoryProvider);
@@ -221,14 +299,6 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     final session = ref.watch(authControllerProvider).session;
 
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
-    final deadlinesList = ref.watch(deadlinesListProvider).asData?.value ?? [];
-    final pendingAcademicCount = deadlinesList
-        .where((d) => d.isAcademicDeadline && !d.isCompleted)
-        .length;
-    final pendingPersonalCount = deadlinesList
-        .where((d) => d.isReminder && !d.isCompleted)
-        .length;
-
     final urgentNotif = ref.watch(urgentNotificationProvider);
 
     return RefreshIndicator(
@@ -247,7 +317,7 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(14, 78, 14, 120),
+        padding: const EdgeInsets.fromLTRB(14, 72, 14, 120),
         children: [
           // 1. CONDITIONAL URGENT ALERT CARD (Only when real emergency exists)
           if (urgentNotif != null) ...[
@@ -255,17 +325,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
             const SizedBox(height: 12),
           ],
 
-          // 2. BENTO PULSE 3-TILE STRIP
-          _buildBentoPulseStrip(
-            unreadCount: unreadCount,
-            pendingAcademicCount: pendingAcademicCount,
-            pendingPersonalCount: pendingPersonalCount,
-            readStatusFilter: readStatusFilter,
-          ),
-          const SizedBox(height: 14),
-
-          // 3. FILTER BLOCK (Source Rail + Read Filter + Topic Drawer + Active Filter Badges)
-          _buildFilterBlock(
+          // 2. SINGLE-ROW COMPACT FILTER BAR (Source Rail + Unified Filter Funnel)
+          _buildSingleRowFilterBar(
             selectedCategory: selectedCategory,
             selectedTopics: selectedTopics,
             readStatusFilter: readStatusFilter,
@@ -495,542 +556,574 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
     );
   }
 
-  Widget _buildBentoPulseStrip({
-    required int unreadCount,
-    required int pendingAcademicCount,
-    required int pendingPersonalCount,
-    required ReadStatusFilter readStatusFilter,
-  }) {
-    final isUnreadActive = readStatusFilter == ReadStatusFilter.unread;
-    return Row(
-      children: [
-        // Tile 1: Chưa đọc
-        Expanded(
-          child: GestureDetector(
-            onTap: () {
-              setState(_resetPagination);
-              ref.read(readStatusFilterProvider.notifier).setFilter(
-                    isUnreadActive ? ReadStatusFilter.all : ReadStatusFilter.unread,
-                  );
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: isUnreadActive
-                    ? WarmPearlColors.appleBlueSoft
-                    : WarmPearlColors.contentCardBg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isUnreadActive
-                      ? WarmPearlColors.appleBlueBorder
-                      : WarmPearlColors.outerHairline,
-                  width: 1,
-                ),
-                boxShadow: WarmPearlShadows.glassSm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Chưa đọc',
-                    style: TextStyle(
-                      fontFamily: WarmPearlTypography.bodyFont,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: WarmPearlColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Text(
-                        '$unreadCount',
-                        style: const TextStyle(
-                          fontFamily: WarmPearlTypography.displayFont,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: WarmPearlColors.coralInk,
-                        ),
-                      ),
-                      if (unreadCount > 0) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: WarmPearlColors.coralFrom,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 9),
-
-        // Tile 2: Hạn sắp tới
-        Expanded(
-          child: GestureDetector(
-            onTap: () => context.go('/deadlines?scope=academic'),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: WarmPearlColors.glassBgStrong,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: WarmPearlColors.glassBorderStrong,
-                  width: 1,
-                ),
-                boxShadow: WarmPearlShadows.glassSm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Hạn sắp tới',
-                    style: TextStyle(
-                      fontFamily: WarmPearlTypography.bodyFont,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: WarmPearlColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$pendingAcademicCount',
-                    style: const TextStyle(
-                      fontFamily: WarmPearlTypography.displayFont,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: WarmPearlColors.violet,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 9),
-
-        // Tile 3: Nhắc việc
-        Expanded(
-          child: GestureDetector(
-            onTap: () => context.go('/deadlines?scope=personal'),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: WarmPearlColors.glassBgStrong,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: WarmPearlColors.glassBorderStrong,
-                  width: 1,
-                ),
-                boxShadow: WarmPearlShadows.glassSm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Nhắc việc',
-                    style: TextStyle(
-                      fontFamily: WarmPearlTypography.bodyFont,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: WarmPearlColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$pendingPersonalCount',
-                    style: const TextStyle(
-                      fontFamily: WarmPearlTypography.displayFont,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: WarmPearlColors.mint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFilterBlock({
+  Widget _buildSingleRowFilterBar({
     required String selectedCategory,
     required Set<String> selectedTopics,
     required ReadStatusFilter readStatusFilter,
     required int unreadCount,
     required dynamic courseFilter,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final activeFilterCount = (readStatusFilter != ReadStatusFilter.all ? 1 : 0) +
+        selectedTopics.length +
+        (courseFilter != null ? 1 : 0);
+
+    return Row(
       children: [
-        // Horizontal Source Rail
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            children: [
-              ..._channelFilters.map((ch) {
-                final isSelected = selectedCategory == ch['code'];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6.0),
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(_resetPagination);
-                      ref
-                          .read(selectedCategoryProvider.notifier)
-                          .setCategory(ch['code']!);
-                    },
+        // 1. Horizontal Source Chip Rail
+        Expanded(
+          child: SizedBox(
+            height: 36,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  ..._channelFilters.map((ch) {
+                    final isSelected = selectedCategory == ch['code'];
+                    final isAll = ch['code'] == 'ALL';
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6.0),
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(_resetPagination);
+                          ref
+                              .read(selectedCategoryProvider.notifier)
+                              .setCategory(ch['code']!);
+                        },
+                        child: Container(
+                          height: 34,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? WarmPearlColors.appleBlue
+                                : WarmPearlColors.contentCardBg,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: isSelected
+                                  ? WarmPearlColors.appleBlue
+                                  : WarmPearlColors.outerHairline,
+                            ),
+                            boxShadow: WarmPearlShadows.glassSm,
+                          ),
+                          alignment: Alignment.center,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                ch['label']!,
+                                style: TextStyle(
+                                  fontFamily: WarmPearlTypography.bodyFont,
+                                  fontSize: 12,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : WarmPearlColors.inkSecondary,
+                                ),
+                              ),
+                              if (isAll && unreadCount > 0) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? Colors.white.withValues(alpha: 0.24)
+                                        : WarmPearlColors.appleBlueSoft,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    unreadCount > 99 ? '99+' : '$unreadCount',
+                                    style: TextStyle(
+                                      fontFamily:
+                                          WarmPearlTypography.displayFont,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : WarmPearlColors.appleBlue,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+
+                  // Custom Followed Fanpages
+                  ..._customFollowedPages.map((page) {
+                    final pageCode =
+                        (page['channel_code']?.toString().isNotEmpty == true)
+                            ? page['channel_code'].toString()
+                            : (page['page_url']?.toString() ?? '');
+                    final pageName =
+                        page['page_name']?.toString() ?? 'Fanpage';
+                    final isSelected = selectedCategory == pageCode ||
+                        selectedCategory == page['page_url']?.toString() ||
+                        selectedCategory == page['channel_code']?.toString();
+
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6.0),
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(_resetPagination);
+                          ref
+                              .read(selectedCategoryProvider.notifier)
+                              .setCategory(pageCode);
+                        },
+                        child: Container(
+                          height: 34,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? WarmPearlColors.fbBlue
+                                : WarmPearlColors.contentCardBg,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: isSelected
+                                  ? WarmPearlColors.fbBlue
+                                  : WarmPearlColors.outerHairline,
+                            ),
+                            boxShadow: WarmPearlShadows.glassSm,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '🔵 $pageName',
+                            style: TextStyle(
+                              fontFamily: WarmPearlTypography.bodyFont,
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: isSelected
+                                  ? Colors.white
+                                  : WarmPearlColors.fbBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+
+                  // + Theo dõi Fanpage Pill
+                  GestureDetector(
+                    onTap: () => showFollowFanpageSheet(context),
                     child: Container(
                       height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? WarmPearlColors.appleBlue
-                            : WarmPearlColors.contentCardBg,
+                        color: WarmPearlColors.fbPillBg,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: isSelected
-                              ? WarmPearlColors.appleBlue
-                              : WarmPearlColors.outerHairline,
-                        ),
-                        boxShadow: WarmPearlShadows.glassSm,
+                        border: Border.all(color: WarmPearlColors.fbPillBorder),
                       ),
                       alignment: Alignment.center,
-                      child: Text(
-                        ch['label']!,
-                        style: TextStyle(
-                          fontFamily: WarmPearlTypography.bodyFont,
-                          fontSize: 12,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w600,
-                          color: isSelected
-                              ? Colors.white
-                              : WarmPearlColors.inkSecondary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: const [
+                          Icon(
+                            Icons.add_rounded,
+                            size: 15,
+                            color: WarmPearlColors.fbBlue,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            'Fanpage',
+                            style: TextStyle(
+                              fontFamily: WarmPearlTypography.bodyFont,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: WarmPearlColors.fbBlue,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                );
-              }),
-
-              // Custom Followed Fanpages
-              ..._customFollowedPages.map((page) {
-                final pageCode = (page['channel_code']?.toString().isNotEmpty == true)
-                    ? page['channel_code'].toString()
-                    : (page['page_url']?.toString() ?? '');
-                final pageName = page['page_name']?.toString() ?? 'Fanpage';
-                final isSelected = selectedCategory == pageCode ||
-                    selectedCategory == page['page_url']?.toString() ||
-                    selectedCategory == page['channel_code']?.toString();
-
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6.0),
-                  child: GestureDetector(
-                    onTap: () {
-                      ref
-                          .read(selectedCategoryProvider.notifier)
-                          .setCategory(pageCode);
-                    },
-                    child: Container(
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
-                      decoration: BoxDecoration(
-                        gradient: isSelected
-                            ? WarmPearlGradients.coralButton
-                            : null,
-                        color: isSelected
-                            ? null
-                            : WarmPearlColors.fbSoft,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: isSelected
-                              ? Colors.white.withValues(alpha: 0.45)
-                              : WarmPearlColors.fbBlue.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '🔵 $pageName',
-                        style: TextStyle(
-                          fontFamily: WarmPearlTypography.bodyFont,
-                          fontSize: 12,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w600,
-                          color: isSelected
-                              ? Colors.white
-                              : WarmPearlColors.fbBlue,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-
-              // + Theo dõi Fanpage Pill (Dashed border)
-              GestureDetector(
-                onTap: () => showFollowFanpageSheet(context),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
-                  decoration: BoxDecoration(
-                    color: WarmPearlColors.fbPillBg,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: WarmPearlColors.fbPillBorder,
-                      style: BorderStyle.solid,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(
-                        Icons.add_rounded,
-                        size: 15,
-                        color: WarmPearlColors.fbBlue,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Theo dõi Fanpage',
-                        style: TextStyle(
-                          fontFamily: WarmPearlTypography.bodyFont,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: WarmPearlColors.fbBlue,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
 
-        const SizedBox(height: 8),
+        const SizedBox(width: 8),
 
-        // Read Status Segmented Pills (Tất cả / Chưa đọc / Đã đọc) + Mark All Read CTA
-        Row(
-          children: [
-            _buildReadStatusPill('Tất cả', ReadStatusFilter.all, readStatusFilter),
-            const SizedBox(width: 6),
-            _buildReadStatusPill('Chưa đọc', ReadStatusFilter.unread, readStatusFilter),
-            const SizedBox(width: 6),
-            _buildReadStatusPill('Đã đọc', ReadStatusFilter.read, readStatusFilter),
-            const Spacer(),
-            if (unreadCount > 0)
-              GestureDetector(
-                onTap: _isMarkingAllRead ? null : _handleMarkAllRead,
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 11),
-                  decoration: BoxDecoration(
-                    color: WarmPearlColors.appleBlueSoft,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: WarmPearlColors.appleBlueBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_isMarkingAllRead)
-                        const SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: WarmPearlColors.appleBlue,
-                          ),
-                        )
-                      else
-                        const Icon(
-                          Icons.done_all_rounded,
-                          size: 14,
-                          color: WarmPearlColors.appleBlue,
-                        ),
-                      const SizedBox(width: 4),
-                      const Text(
-                        'Đọc hết',
-                        style: TextStyle(
-                          fontFamily: WarmPearlTypography.displayFont,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: WarmPearlColors.appleBlue,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+        // 2. Right Pinned Unified Filter Funnel Button
+        Tooltip(
+          message: 'Bộ lọc nâng cao (Trạng thái & Loại tin)',
+          child: GestureDetector(
+            onTap: () => _openFilterSheet(context),
+            child: Container(
+              height: 34,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: WarmPearlShadows.glassSm,
               ),
-          ],
-        ),
-
-        const SizedBox(height: 8),
-
-        // Category drawer toggle row
-        Row(
-          children: [
-            GestureDetector(
-              onTap: () {
-                setState(() => _isCategoryDrawerOpen = !_isCategoryDrawerOpen);
-              },
-              child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: WarmPearlColors.glassBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isCategoryDrawerOpen
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: WarmPearlColors.inkSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _isCategoryDrawerOpen ? 'Thu gọn loại tin' : 'Lọc loại tin ▾',
-                      style: const TextStyle(
-                        fontFamily: WarmPearlTypography.bodyFont,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: WarmPearlColors.inkSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            // Active Course Filter Chip
-            if (courseFilter != null) ...[
-              Container(
-                height: 30,
-                padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-                decoration: BoxDecoration(
-                  color: WarmPearlColors.violetSoft,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: WarmPearlColors.violetBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      courseFilter.courseCode,
-                      style: const TextStyle(
-                        fontFamily: WarmPearlTypography.displayFont,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: WarmPearlColors.violet,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        size: 14,
-                        color: WarmPearlColors.violet,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () {
-                        ref.read(selectedCourseFilterProvider.notifier).clear();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-
-        // Expandable Topic Chips
-        if (_isCategoryDrawerOpen) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: WarmPearlColors.glassBorder),
-            ),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _topicFilters.map((t) {
-                final isSelected = selectedTopics.contains(t['code']);
-                return GestureDetector(
-                  onTap: () {
-                    ref
-                        .read(selectedTopicCategoriesProvider.notifier)
-                        .toggle(t['code']!);
-                  },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: activeFilterCount > 0 ? 11 : 10,
                     ),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? WarmPearlColors.violetSoft
-                          : Colors.white.withValues(alpha: 0.6),
+                      color: activeFilterCount > 0
+                          ? WarmPearlColors.appleBlueSoft
+                          : const Color(0xBFFFFFFF),
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                        color: isSelected
-                            ? WarmPearlColors.violetBorder
-                            : WarmPearlColors.glassBorder,
+                        color: activeFilterCount > 0
+                            ? WarmPearlColors.appleBlueBorder
+                            : WarmPearlColors.outerHairline,
                       ),
                     ),
-                    child: Text(
-                      t['label']!,
-                      style: TextStyle(
-                        fontFamily: WarmPearlTypography.bodyFont,
-                        fontSize: 11.5,
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w600,
-                        color: isSelected
-                            ? WarmPearlColors.violet
-                            : WarmPearlColors.inkSecondary,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.tune_rounded,
+                          size: 16,
+                          color: activeFilterCount > 0
+                              ? WarmPearlColors.appleBlue
+                              : WarmPearlColors.inkPrimary,
+                        ),
+                        if (activeFilterCount > 0) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            '$activeFilterCount',
+                            style: const TextStyle(
+                              fontFamily: WarmPearlTypography.displayFont,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: WarmPearlColors.appleBlue,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                );
-              }).toList(),
+                ),
+              ),
             ),
           ),
-        ],
+        ),
       ],
     );
   }
 
-  Widget _buildReadStatusPill(
-    String label,
-    ReadStatusFilter value,
-    ReadStatusFilter current,
-  ) {
+  void _openFilterSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return Consumer(
+          builder: (context, sheetRef, _) {
+            final readStatusFilter = sheetRef.watch(readStatusFilterProvider);
+            final selectedTopics =
+                sheetRef.watch(selectedTopicCategoriesProvider);
+            final courseFilter = sheetRef.watch(selectedCourseFilterProvider);
+            final unreadCount = sheetRef.watch(unreadNotificationsCountProvider);
+
+            final hasAnyFilter = readStatusFilter != ReadStatusFilter.all ||
+                selectedTopics.isNotEmpty ||
+                courseFilter != null;
+
+            return ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: WarmPearlBlurs.sheet,
+                  sigmaY: WarmPearlBlurs.sheet,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+                  decoration: const BoxDecoration(
+                    color: WarmPearlColors.sheetBg,
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(28)),
+                    border: Border(
+                      top: BorderSide(color: WarmPearlColors.outerHairline),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: WarmPearlColors.sheetHandle,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Text(
+                            'Bộ lọc thông báo',
+                            style: TextStyle(
+                              fontFamily: WarmPearlTypography.displayFont,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: WarmPearlColors.inkPrimary,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (hasAnyFilter)
+                            GestureDetector(
+                              onTap: () {
+                                setState(_resetPagination);
+                                sheetRef
+                                    .read(readStatusFilterProvider.notifier)
+                                    .setFilter(ReadStatusFilter.all);
+                                sheetRef
+                                    .read(
+                                      selectedTopicCategoriesProvider.notifier,
+                                    )
+                                    .clear();
+                                sheetRef
+                                    .read(selectedCourseFilterProvider.notifier)
+                                    .clear();
+                              },
+                              child: const Text(
+                                'Đặt lại',
+                                style: TextStyle(
+                                  fontFamily: WarmPearlTypography.displayFont,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: WarmPearlColors.appleBlue,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // 1. Read Status + Mark All Read
+                      Row(
+                        children: [
+                          const Text(
+                            'Trạng thái đọc',
+                            style: TextStyle(
+                              fontFamily: WarmPearlTypography.displayFont,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: WarmPearlColors.inkSecondary,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (unreadCount > 0)
+                            GestureDetector(
+                              onTap: _isMarkingAllRead
+                                  ? null
+                                  : () async {
+                                      await _handleMarkAllRead();
+                                      if (sheetCtx.mounted) {
+                                        Navigator.of(sheetCtx).pop();
+                                      }
+                                    },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: const [
+                                  Icon(
+                                    Icons.done_all_rounded,
+                                    size: 15,
+                                    color: WarmPearlColors.appleBlue,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Đánh dấu đọc hết',
+                                    style: TextStyle(
+                                      fontFamily:
+                                          WarmPearlTypography.displayFont,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: WarmPearlColors.appleBlue,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _buildSheetStatusPill(
+                            label: 'Tất cả',
+                            value: ReadStatusFilter.all,
+                            current: readStatusFilter,
+                            sheetRef: sheetRef,
+                          ),
+                          _buildSheetStatusPill(
+                            label: unreadCount > 0
+                                ? 'Chưa đọc ($unreadCount)'
+                                : 'Chưa đọc',
+                            value: ReadStatusFilter.unread,
+                            current: readStatusFilter,
+                            sheetRef: sheetRef,
+                          ),
+                          _buildSheetStatusPill(
+                            label: 'Đã đọc',
+                            value: ReadStatusFilter.read,
+                            current: readStatusFilter,
+                            sheetRef: sheetRef,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+
+                      // 2. Topic Filters
+                      const Text(
+                        'Loại tin',
+                        style: TextStyle(
+                          fontFamily: WarmPearlTypography.displayFont,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: WarmPearlColors.inkSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _topicFilters.map((t) {
+                          final isSelected =
+                              selectedTopics.contains(t['code']);
+                          return GestureDetector(
+                            onTap: () {
+                              sheetRef
+                                  .read(
+                                    selectedTopicCategoriesProvider.notifier,
+                                  )
+                                  .toggle(t['code']!);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? WarmPearlColors.appleBlueSoft
+                                    : WarmPearlColors.contentCardBg,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? WarmPearlColors.appleBlueBorder
+                                      : WarmPearlColors.outerHairline,
+                                ),
+                              ),
+                              child: Text(
+                                t['label']!,
+                                style: TextStyle(
+                                  fontFamily: WarmPearlTypography.bodyFont,
+                                  fontSize: 12,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: isSelected
+                                      ? WarmPearlColors.appleBlue
+                                      : WarmPearlColors.inkPrimary,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+
+                      if (courseFilter != null) ...[
+                        const SizedBox(height: 18),
+                        const Text(
+                          'Học phần đang chọn',
+                          style: TextStyle(
+                            fontFamily: WarmPearlTypography.displayFont,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: WarmPearlColors.inkSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        GestureDetector(
+                          onTap: () {
+                            sheetRef
+                                .read(selectedCourseFilterProvider.notifier)
+                                .clear();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: WarmPearlColors.violetSoft,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: WarmPearlColors.violetBorder,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${courseFilter.courseCode} • Bấm để bỏ lọc',
+                                  style: const TextStyle(
+                                    fontFamily: WarmPearlTypography.displayFont,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: WarmPearlColors.violet,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: WarmPearlColors.violet,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSheetStatusPill({
+    required String label,
+    required ReadStatusFilter value,
+    required ReadStatusFilter current,
+    required WidgetRef sheetRef,
+  }) {
     final isSelected = value == current;
     return GestureDetector(
       onTap: () {
         if (value == current) return;
         setState(_resetPagination);
-        ref.read(readStatusFilterProvider.notifier).setFilter(value);
+        sheetRef.read(readStatusFilterProvider.notifier).setFilter(value);
       },
       child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: isSelected
               ? WarmPearlColors.appleBlueSoft
@@ -1042,31 +1135,105 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 : WarmPearlColors.outerHairline,
           ),
         ),
-        alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
             fontFamily: WarmPearlTypography.displayFont,
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
             color: isSelected
                 ? WarmPearlColors.appleBlue
-                : WarmPearlColors.inkSecondary,
+                : WarmPearlColors.inkPrimary,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildFeedCard(NotificationItem item, dynamic session) {
-    final stripeColor = item.isRead
-        ? WarmPearlColors.outerHairlineStrong
-        : (item.isEmergency
-            ? WarmPearlColors.coralFrom
-            : (item.priority == 'URGENT' || item.priority == 'HIGH'
-                ? WarmPearlColors.appleBlue
-                : WarmPearlColors.appleBlue));
+  void _showCardActionsSheet(
+    NotificationItem item,
+    String realUrl,
+    bool isFb,
+    dynamic session,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          decoration: const BoxDecoration(
+            color: WarmPearlColors.sheetBg,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: WarmPearlColors.sheetHandle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(
+                  Icons.alarm_add_rounded,
+                  color: WarmPearlColors.coralInk,
+                ),
+                title: const Text('Thêm nhắc nhở'),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  showAddReminderModal(context, ref, item, session);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  item.isRead
+                      ? Icons.mark_email_unread_outlined
+                      : Icons.done_all_rounded,
+                  color: WarmPearlColors.appleBlue,
+                ),
+                title: Text(
+                  item.isRead ? 'Đánh dấu chưa đọc' : 'Đánh dấu đã đọc',
+                ),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  _toggleReadQuick(item);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  isFb ? Icons.facebook_rounded : Icons.open_in_new_rounded,
+                  color: isFb ? WarmPearlColors.fbBlue : WarmPearlColors.inkPrimary,
+                ),
+                title: Text(isFb ? 'Xem trên Facebook' : 'Mở bài viết gốc'),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  _openUrl(realUrl);
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.copy_rounded,
+                  color: WarmPearlColors.inkSecondary,
+                ),
+                title: const Text('Sao chép liên kết'),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  _copyUrl(realUrl);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
+  Widget _buildFeedCard(NotificationItem item, dynamic session) {
     final isFb = item.sourceChannel == 'FB_CTSV' ||
         item.sourceChannel == 'FB_TUVAN_SV' ||
         (item.sourceUrl != null && item.sourceUrl!.contains('facebook.com'));
@@ -1079,274 +1246,181 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 ? 'https://www.facebook.com/ctsvdhbkdhdn'
                 : 'https://sv.dut.udn.vn'));
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: item.isRead
-            ? Colors.white.withValues(alpha: 0.72)
-            : WarmPearlColors.contentCardBg,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: item.isRead
-              ? WarmPearlColors.outerHairline
-              : WarmPearlColors.outerHairlineStrong,
-          width: 1,
-        ),
-        boxShadow: WarmPearlShadows.glassSm,
-      ),
+    final metaText = item.courseCode != null && item.courseCode!.isNotEmpty
+        ? '${item.sourceTitle} • ${item.formattedPublishedAt} • ${item.courseCode}'
+        : '${item.sourceTitle} • ${item.formattedPublishedAt}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Left priority stripe
-              Container(width: 4, color: stripeColor),
-
-              // Main Card Content
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        borderRadius: BorderRadius.circular(20),
+        child: Dismissible(
+          key: ValueKey('feed_card_${item.id}'),
+          dismissThresholds: const {
+            DismissDirection.startToEnd: 0.25,
+            DismissDirection.endToStart: 0.25,
+          },
+          confirmDismiss: (direction) async {
+            if (direction == DismissDirection.startToEnd) {
+              await _toggleReadQuick(item);
+            } else if (direction == DismissDirection.endToStart) {
+              showAddReminderModal(context, ref, item, session);
+            }
+            return false;
+          },
+          // Swipe Left -> Right: Quick Toggle Read
+          background: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: item.isRead
+                  ? WarmPearlColors.appleBlue
+                  : WarmPearlColors.mint,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  item.isRead
+                      ? Icons.mark_email_unread_outlined
+                      : Icons.done_all_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  item.isRead ? 'Chưa đọc' : 'Đã đọc',
+                  style: const TextStyle(
+                    fontFamily: WarmPearlTypography.displayFont,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Swipe Right -> Left: Quick Add Reminder
+          secondaryBackground: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              gradient: WarmPearlGradients.coralButton,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: const [
+                Text(
+                  'Nhắc nhở',
+                  style: TextStyle(
+                    fontFamily: WarmPearlTypography.displayFont,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(width: 8),
+                Icon(
+                  Icons.alarm_add_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+          child: GestureDetector(
+            onTap: () => context.push('/notifications/${item.id}'),
+            onLongPress: () => _showCardActionsSheet(item, realUrl, isFb, session),
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              decoration: BoxDecoration(
+                color: item.isRead
+                    ? Colors.white.withValues(alpha: 0.78)
+                    : WarmPearlColors.contentCardBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: item.isRead
+                      ? WarmPearlColors.outerHairline
+                      : WarmPearlColors.outerHairlineStrong,
+                  width: 1,
+                ),
+                boxShadow: WarmPearlShadows.glassSm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. Minimal Metadata Row (Neutral grey + subtle unread blue dot)
+                  Row(
                     children: [
-                      // Header: Source + Category + Date
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isFb
-                                  ? WarmPearlColors.fbSoft
-                                  : WarmPearlColors.coralSoft,
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: Text(
-                              item.sourceTitle,
-                              style: TextStyle(
-                                fontFamily: WarmPearlTypography.displayFont,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: isFb
-                                    ? WarmPearlColors.fbBlue
-                                    : WarmPearlColors.coralInk,
-                              ),
-                            ),
+                      if (!item.isRead) ...[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(right: 7),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.isEmergency
+                                ? WarmPearlColors.coralFrom
+                                : WarmPearlColors.appleBlue,
                           ),
-                          const SizedBox(width: 6),
-                          if (item.categoryName != null) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: WarmPearlColors.violetSoft,
-                                borderRadius: BorderRadius.circular(7),
-                              ),
-                              child: Text(
-                                item.categoryName!,
-                                style: const TextStyle(
-                                  fontFamily: WarmPearlTypography.displayFont,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: WarmPearlColors.violet,
-                                ),
-                              ),
-                            ),
-                          ],
-                          const Spacer(),
-                          if (item.isRead) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: WarmPearlColors.mintSoft,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: const [
-                                  Icon(
-                                    Icons.done_all_rounded,
-                                    size: 11,
-                                    color: WarmPearlColors.mint,
-                                  ),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    'Đã đọc',
-                                    style: TextStyle(
-                                      fontFamily: WarmPearlTypography.bodyFont,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: WarmPearlColors.mint,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Text(
-                            item.formattedPublishedAt,
-                            style: const TextStyle(
-                              fontFamily: WarmPearlTypography.bodyFont,
-                              fontSize: 10.5,
-                              color: WarmPearlColors.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Title (Unread dot + Crisp 2-line hierarchy)
-                      GestureDetector(
-                        onTap: () => context.push('/notifications/${item.id}'),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (!item.isRead) ...[
-                              Container(
-                                margin: const EdgeInsets.only(top: 6, right: 7),
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: item.isEmergency
-                                      ? WarmPearlColors.coralFrom
-                                      : WarmPearlColors.appleBlue,
-                                ),
-                              ),
-                            ],
-                            Expanded(
-                              child: Text(
-                                item.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: WarmPearlTypography.displayFont,
-                                  fontSize: 14.5,
-                                  fontWeight: item.isRead
-                                      ? FontWeight.w600
-                                      : FontWeight.w800,
-                                  color: item.isRead
-                                      ? WarmPearlColors.inkSecondary
-                                      : WarmPearlColors.inkPrimary,
-                                  height: 1.3,
-                                ),
-                              ),
-                            ),
-                          ],
                         ),
-                      ),
-                      const SizedBox(height: 5),
-
-                      // Excerpt
-                      if (item.summary.isNotEmpty) ...[
-                        Text(
-                          item.summary,
-                          maxLines: 2,
+                      ],
+                      Expanded(
+                        child: Text(
+                          metaText,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontFamily: WarmPearlTypography.bodyFont,
-                            fontSize: 12,
-                            color: WarmPearlColors.inkSecondary,
-                            height: 1.35,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF6E6E73),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                      ],
-
-                      const Divider(
-                        height: 14,
-                        color: WarmPearlColors.glassDivider,
-                      ),
-
-                      // Card Footer Actions
-                      Row(
-                        children: [
-                          // Thêm nhắc nhở
-                          GestureDetector(
-                            onTap: () => showAddReminderModal(
-                              context,
-                              ref,
-                              item,
-                              session,
-                            ),
-                            child: Row(
-                              children: const [
-                                Icon(
-                                  Icons.alarm_add_rounded,
-                                  size: 15,
-                                  color: WarmPearlColors.coralInk,
-                                ),
-                                SizedBox(width: 4),
-                                Text(
-                                  'Thêm nhắc nhở',
-                                  style: TextStyle(
-                                    fontFamily: WarmPearlTypography.displayFont,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: WarmPearlColors.coralInk,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-
-                          // Mở bài viết / Xem FB
-                          GestureDetector(
-                            onTap: () => _openUrl(realUrl),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  isFb
-                                      ? Icons.facebook_rounded
-                                      : Icons.open_in_new_rounded,
-                                  size: 14,
-                                  color: isFb
-                                      ? WarmPearlColors.fbBlue
-                                      : WarmPearlColors.inkSecondary,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  isFb ? 'Xem Facebook' : 'Mở bài viết',
-                                  style: TextStyle(
-                                    fontFamily: WarmPearlTypography.bodyFont,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: isFb
-                                        ? WarmPearlColors.fbBlue
-                                        : WarmPearlColors.inkSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-
-                          // Copy Link Icon Button
-                          GestureDetector(
-                            onTap: () => _copyUrl(realUrl),
-                            child: const Icon(
-                              Icons.copy_rounded,
-                              size: 14,
-                              color: WarmPearlColors.inkMuted,
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 6),
+
+                  // 2. Title in Sentence case
+                  Text(
+                    _toSentenceCase(item.title),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: WarmPearlTypography.displayFont,
+                      fontSize: 15,
+                      fontWeight:
+                          item.isRead ? FontWeight.w600 : FontWeight.w700,
+                      color: item.isRead
+                          ? WarmPearlColors.inkSecondary
+                          : WarmPearlColors.inkPrimary,
+                      height: 1.32,
+                    ),
+                  ),
+
+                  // 3. 2-Line Excerpt
+                  if (item.summary.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      item.summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: WarmPearlTypography.bodyFont,
+                        fontSize: 12.5,
+                        color: WarmPearlColors.inkSecondary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

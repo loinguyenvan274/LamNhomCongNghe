@@ -13,11 +13,13 @@ class FloatingBottomDock extends StatelessWidget {
     required this.selectedIndex,
     required this.onTabSelected,
     this.pendingCount = 0,
+    this.unreadCount = 0,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onTabSelected;
   final int pendingCount;
+  final int unreadCount;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +95,7 @@ class FloatingBottomDock extends StatelessWidget {
                               icon: Icons.feed_outlined,
                               activeIcon: Icons.feed_rounded,
                               label: 'Bảng tin',
+                              badgeCount: unreadCount,
                             ),
                             _buildDockItem(
                               index: 1,

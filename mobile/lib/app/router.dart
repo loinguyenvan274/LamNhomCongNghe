@@ -12,6 +12,7 @@ import '../features/courses/presentation/enrolled_courses_screen.dart';
 import '../features/deadlines/presentation/deadlines_screen.dart';
 import '../features/notifications/presentation/home_feed_screen.dart';
 import '../features/notifications/presentation/notification_detail_page.dart';
+import '../features/notifications/presentation/notification_providers.dart';
 import '../features/profile/presentation/profile_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -135,6 +136,7 @@ class _MainNavigationScaffold extends ConsumerWidget {
     final deadlinesAsync = ref.watch(deadlinesListProvider);
     final allTasks = deadlinesAsync.asData?.value ?? [];
     final pendingCount = allTasks.where((t) => !t.isCompleted).length;
+    final unreadCount = ref.watch(unreadNotificationsCountProvider);
 
     return WarmPearlAmbientBackground(
       child: Scaffold(
@@ -181,6 +183,7 @@ class _MainNavigationScaffold extends ConsumerWidget {
                     child: FloatingBottomDock(
                       selectedIndex: selectedIndex,
                       pendingCount: pendingCount,
+                      unreadCount: unreadCount,
                       onTabSelected: (index) {
                         switch (index) {
                           case 0:

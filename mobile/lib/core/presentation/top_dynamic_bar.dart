@@ -106,66 +106,31 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
     final fullName = session?.fullName.isNotEmpty == true
         ? session!.fullName
         : 'Sinh viên DUT';
-    final className = session?.className.isNotEmpty == true
-        ? session!.className
-        : 'DUT';
-    final studentCode = session?.studentCode.isNotEmpty == true
-        ? session!.studentCode
-        : 'sv.dut';
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: WarmPearlShadows.glass,
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(
-              sigmaX: WarmPearlBlurs.glass,
-              sigmaY: WarmPearlBlurs.glass,
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: const Color(0x8FFFFFFF), // Translucent Liquid Glass seeing content below
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: WarmPearlColors.outerHairline, width: 1),
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xB8FFFFFF),
-                    Color(0x78FFFFFF),
-                  ],
-                ),
-              ),
-              child: Row(
-          children: [
-            // Left identity block (tap -> profile info)
-            Expanded(
-              child: GestureDetector(
-                onTap: _openProfileInfo,
-                behavior: HitTestBehavior.opaque,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Left: Compact Identity Pill (Avatar + Name only)
+          Flexible(
+            child: GestureDetector(
+              onTap: _openProfileInfo,
+              behavior: HitTestBehavior.opaque,
+              child: _TopGlassCapsule(
+                height: 46,
+                padding: const EdgeInsets.fromLTRB(5, 5, 13, 5),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Student Avatar (36x36 circular)
+                    // Student Avatar (34x34 circular)
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: const Color(0xFFDBEAFE),
                         border: Border.all(color: Colors.white, width: 1.5),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x24182036),
-                            blurRadius: 12,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
                       ),
                       child: ClipOval(
                         child: session?.avatarUrl != null &&
@@ -180,57 +145,32 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
                       ),
                     ),
                     const SizedBox(width: 9),
-                    // Name & Class + Subline
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '$fullName • $className',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: WarmPearlTypography.displayFont,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: WarmPearlColors.inkPrimary,
-                              height: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: WarmPearlColors.mintBright,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Color(0x3310B981),
-                                      blurRadius: 3,
-                                      spreadRadius: 1,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  '$studentCode • sv.dut.udn.vn',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: WarmPearlTypography.bodyFont,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: WarmPearlColors.inkSecondary,
-                                  ),
-                                ),
-                              ),
-                            ],
+                    Flexible(
+                      child: Text(
+                        fullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: WarmPearlTypography.displayFont,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: WarmPearlColors.inkPrimary,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: WarmPearlColors.mintBright,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0x3310B981),
+                            blurRadius: 3,
+                            spreadRadius: 1,
                           ),
                         ],
                       ),
@@ -239,27 +179,32 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
                 ),
               ),
             ),
+          ),
 
-            const SizedBox(width: 8),
+          const SizedBox(width: 10),
 
-            // Right action buttons
-            Row(
+          // Right: Floating Toolbar Item Group Capsule (Link | Sync | Settings)
+          _TopGlassCapsule(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 1. Follow FB Fanpage
-                _GlassCircularIconButton(
+                _ToolbarIconButton(
                   tooltip: 'Theo dõi Fanpage Facebook',
                   onTap: _openFollowFanpage,
-                  icon: const Icon(
+                  child: const Icon(
                     Icons.link_rounded,
-                    size: 17,
+                    size: 18,
                     color: WarmPearlColors.fbBlue,
                   ),
                 ),
-                const SizedBox(width: 6),
-
-                // 2. Sync Portal
-                _GlassCircularIconButton(
+                Container(
+                  width: 1,
+                  height: 18,
+                  color: WarmPearlColors.glassDivider,
+                ),
+                _ToolbarIconButton(
                   tooltip: 'Đồng bộ cổng trường',
                   onTap: _handleSyncPortal,
                   child: AnimatedBuilder(
@@ -272,31 +217,30 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
                     },
                     child: const Icon(
                       Icons.sync_rounded,
-                      size: 17,
+                      size: 18,
                       color: WarmPearlColors.mint,
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-
-                // 3. Settings Gear
-                _GlassCircularIconButton(
+                Container(
+                  width: 1,
+                  height: 18,
+                  color: WarmPearlColors.glassDivider,
+                ),
+                _ToolbarIconButton(
                   tooltip: 'Cài đặt & Đồng bộ',
                   onTap: _openSettings,
-                  icon: const Icon(
+                  child: const Icon(
                     Icons.settings_outlined,
-                    size: 17,
+                    size: 18,
                     color: WarmPearlColors.inkPrimary,
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    ),
-    ),
-    ),
     );
   }
 
@@ -316,31 +260,104 @@ class _TopDynamicBarState extends ConsumerState<TopDynamicBar>
   }
 }
 
-class _GlassCircularIconButton extends StatefulWidget {
-  const _GlassCircularIconButton({
+class _TopGlassCapsule extends StatelessWidget {
+  const _TopGlassCapsule({
+    required this.child,
+    this.height = 46,
+    this.padding,
+  });
+
+  final Widget child;
+  final double height;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: WarmPearlShadows.glassSm,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(
+            sigmaX: WarmPearlBlurs.glass,
+            sigmaY: WarmPearlBlurs.glass,
+          ),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xB8FFFFFF),
+                  Color(0x78FFFFFF),
+                ],
+              ),
+              border: Border.all(
+                color: WarmPearlColors.outerHairline,
+                width: 1,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 14,
+                  right: 14,
+                  child: IgnorePointer(
+                    child: Container(
+                      height: 1.2,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0),
+                            WarmPearlColors.innerHighlight,
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolbarIconButton extends StatefulWidget {
+  const _ToolbarIconButton({
     required this.onTap,
-    this.icon,
-    this.child,
+    required this.child,
     this.tooltip,
   });
 
   final VoidCallback onTap;
-  final Widget? icon;
-  final Widget? child;
+  final Widget child;
   final String? tooltip;
 
   @override
-  State<_GlassCircularIconButton> createState() =>
-      _GlassCircularIconButtonState();
+  State<_ToolbarIconButton> createState() => _ToolbarIconButtonState();
 }
 
-class _GlassCircularIconButtonState extends State<_GlassCircularIconButton> {
+class _ToolbarIconButtonState extends State<_ToolbarIconButton> {
   bool _isPressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final content = AnimatedScale(
-      scale: _isPressed ? 0.89 : 1.0,
+    final btn = AnimatedScale(
+      scale: _isPressed ? 0.88 : 1.0,
       duration: const Duration(milliseconds: 140),
       curve: WarmPearlMotion.spring,
       child: GestureDetector(
@@ -348,27 +365,18 @@ class _GlassCircularIconButtonState extends State<_GlassCircularIconButton> {
         onTapUp: (_) => setState(() => _isPressed = false),
         onTapCancel: () => setState(() => _isPressed = false),
         onTap: widget.onTap,
-        child: Container(
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
           width: 36,
           height: 36,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0x9EFFFFFF),
-            border: Border.all(
-              color: WarmPearlColors.outerHairline,
-              width: 1,
-            ),
-            boxShadow: WarmPearlShadows.glassSm,
-          ),
-          alignment: Alignment.center,
-          child: widget.child ?? widget.icon,
+          child: Center(child: widget.child),
         ),
       ),
     );
 
     if (widget.tooltip != null) {
-      return Tooltip(message: widget.tooltip!, child: content);
+      return Tooltip(message: widget.tooltip!, child: btn);
     }
-    return content;
+    return btn;
   }
 }
