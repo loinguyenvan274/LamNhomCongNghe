@@ -12,6 +12,7 @@ import '../features/courses/presentation/enrolled_courses_screen.dart';
 import '../features/deadlines/presentation/deadlines_screen.dart';
 import '../features/notifications/presentation/home_feed_screen.dart';
 import '../features/notifications/presentation/notification_detail_page.dart';
+import '../features/notifications/presentation/notification_providers.dart';
 import '../features/profile/presentation/profile_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -122,9 +123,10 @@ class _MainNavigationScaffold extends ConsumerWidget {
 
   int _calculateSelectedIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
-    if (location.startsWith('/courses')) return 1;
-    if (location.startsWith('/deadlines')) return 2;
-    if (location.startsWith('/profile')) return 3;
+    if (location.startsWith('/deadlines')) return 1;
+    if (location.startsWith('/profile') || location.startsWith('/courses')) {
+      return 2;
+    }
     return 0; // /notifications
   }
 
@@ -135,25 +137,34 @@ class _MainNavigationScaffold extends ConsumerWidget {
     final deadlinesAsync = ref.watch(deadlinesListProvider);
     final allTasks = deadlinesAsync.asData?.value ?? [];
     final pendingCount = allTasks.where((t) => !t.isCompleted).length;
+    final unreadCount = ref.watch(unreadNotificationsCountProvider);
 
     return WarmPearlAmbientBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
-            // Centered content column:
-            // Mobile (< 768px): Full 100% width, no outer borders, scrolls naturally
-            // Desktop (>= 768px): Spacious centered column (maxWidth: 720px)
+            // Centered content column scrolling UNDERNEATH floating TopDynamicBar & FloatingBottomDock
             Positioned.fill(
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    children: [
-                      const SafeArea(bottom: false, child: TopDynamicBar()),
-                      Expanded(child: child),
-                    ],
+                  child: child,
+                ),
+              ),
+            ),
+            // Floating Top Dynamic Liquid Glass Bar:
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: const TopDynamicBar(),
                   ),
                 ),
               ),
@@ -173,18 +184,16 @@ class _MainNavigationScaffold extends ConsumerWidget {
                     child: FloatingBottomDock(
                       selectedIndex: selectedIndex,
                       pendingCount: pendingCount,
+                      unreadCount: unreadCount,
                       onTabSelected: (index) {
                         switch (index) {
                           case 0:
                             context.go('/notifications');
                             break;
                           case 1:
-                            context.go('/courses');
-                            break;
-                          case 2:
                             context.go('/deadlines');
                             break;
-                          case 3:
+                          case 2:
                             context.go('/profile');
                             break;
                         }

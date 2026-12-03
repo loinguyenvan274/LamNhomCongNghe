@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Tint presets for 2-column course tiles and semantic accents.
 enum CourseTint {
@@ -8,49 +8,58 @@ enum CourseTint {
   amber,
 }
 
-/// Core Warm Pearl Liquid Glass color palette (Light Mode Only).
+/// Core White-Dominant Liquid Glass color palette (Apple Light Mode Rules).
 abstract final class WarmPearlColors {
-  // Base & Ink
-  static const Color stageBg = Color(0xFFEFECE6);
-  static const Color canvasBg = Color(0xFFF6F4EF);
-  static const Color inkPrimary = Color(0xFF141926);
-  static const Color inkSecondary = Color(0xFF525C70);
-  static const Color inkMuted = Color(0xFF7E8799);
+  // 1. Nền xám lạnh & Thẻ trắng tinh (Rule 1: Cool Off-White Canvas + Pure White Content Card)
+  static const Color stageBg = Color(0xFFF5F5F7);
+  static const Color canvasBg = Color(0xFFF5F5F7);
+  static const Color contentCardBg = Color(0xFFFFFFFF);
+  static const Color inkPrimary = Color(0xFF1D1D1F);
+  static const Color inkSecondary = Color(0x993C3C43); // rgba(60,60,67,0.6)
+  static const Color inkMuted = Color(0xFF86868B);
   static const Color white = Color(0xFFFFFFFF);
-  static const Color shadowInk = Color(0xFF182036);
+  static const Color shadowInk = Color(0xFF000000);
 
-  // Ambient Orbs
-  static const Color orbCoral = Color(0x8FFFC2A6);
-  static const Color orbMint = Color(0x85A6F0DC);
-  static const Color orbViolet = Color(0x80C9C3FF);
+  // Subtle Ambient Orbs (ultra-light so canvas remains clean #F5F5F7)
+  static const Color orbCoral = Color(0x2EFFC2A6);
+  static const Color orbMint = Color(0x28A6F0DC);
+  static const Color orbViolet = Color(0x28C9C3FF);
 
-  // Glass Surfaces & Borders
-  static const Color glassBg = Color(0x94FFFFFF); // 0.58
-  static const Color glassBgStrong = Color(0xC7FFFFFF); // 0.78
-  static const Color glassBgSubtle = Color(0x6BFFFFFF); // 0.42
-  static const Color glassBorder = Color(0xD9FFFFFF); // 0.85
-  static const Color glassBorderStrong = Color(0xEBFFFFFF); // 0.92
-  static const Color glassBorderShell = Color(0xF2FFFFFF); // 0.95
-  static const Color glassBorderSoft = Color(0x12141926); // 0.07
-  static const Color glassDivider = Color(0x12141926); // 0.07
+  // 2. Bề mặt kính & Viền tương phản kép (Rule 2: Dual-Rim Border — Crystal-clear translucent glass)
+  static const Color glassBg = Color(0x61FFFFFF); // rgba(255,255,255,0.38)
+  static const Color glassBgStrong = Color(0x75FFFFFF); // 0.46
+  static const Color glassBgSubtle = Color(0x42FFFFFF); // 0.26
+  static const Color outerHairline = Color(0x14000000); // rgba(0,0,0,0.08)
+  static const Color outerHairlineStrong = Color(0x1A000000); // rgba(0,0,0,0.10)
+  static const Color innerHighlight = Color(0xFAFFFFFF); // rgba(255,255,255,0.98)
+  static const Color glassBorder = Color(0x14000000); // 1px solid rgba(0,0,0,0.08)
+  static const Color glassBorderStrong = Color(0x1A000000); // 1px solid rgba(0,0,0,0.10)
+  static const Color glassBorderShell = Color(0xF5FFFFFF); // 0.96
+  static const Color glassBorderSoft = Color(0x12000000); // 0.07
+  static const Color glassDivider = Color(0x14000000); // 0.08
 
   // Component Surfaces
-  static const Color topPillBg = Color(0xADFFFFFF); // 0.68
-  static const Color ghostBtnBg = Color(0xA8FFFFFF); // 0.66
-  static const Color segSwitcherBg = Color(0xA3FFFFFF); // 0.64
-  static const Color filterPillBg = Color(0x9EFFFFFF); // 0.62
-  static const Color chipBg = Color(0x8FFFFFFF); // 0.56
-  static const Color dockBg = Color(0xB8FFFFFF); // 0.72
-  static const Color toastBg = Color(0xE6FFFFFF); // 0.90
-  static const Color sheetBg = Color(0xE6FFFFFF); // 0.90
-  static const Color spotlightBg = Color(0xD1F6F4EF); // 0.82
-  static const Color spotlightInputBg = Color(0xE0FFFFFF); // 0.88
-  static const Color inputBg = Color(0xD9F6F4EF); // 0.85
-  static const Color inputBorder = Color(0x1A141926); // 0.10
-  static const Color scrim = Color(0x47141926); // 0.28
-  static const Color trackBg = Color(0x0E141926); // 0.055
-  static const Color switchOffTrack = Color(0x24141926); // 0.14
-  static const Color sheetHandle = Color(0x29141926); // 0.16
+  static const Color topPillBg = Color(0x52FFFFFF); // rgba(255,255,255,0.32)
+  static const Color ghostBtnBg = Color(0x59FFFFFF); // 0.35
+  static const Color segSwitcherBg = Color(0x59FFFFFF); // 0.35
+  static const Color filterPillBg = Color(0x61FFFFFF); // 0.38
+  static const Color chipBg = Color(0xFFFFFFFF); // #FFFFFF solid on #F5F5F7
+  static const Color dockBg = Color(0x4DFFFFFF); // rgba(255,255,255,0.30)
+  static const Color toastBg = Color(0xD6FFFFFF); // 0.84
+  static const Color sheetBg = Color(0xBFFFFFFF); // 0.75 frosted sheet glass
+  static const Color spotlightBg = Color(0xCCFFFFFF); // 0.80
+  static const Color spotlightInputBg = Color(0xFFFFFFFF); // #FFFFFF
+  static const Color inputBg = Color(0xFFFFFFFF); // #FFFFFF
+  static const Color inputBorder = Color(0x14000000); // rgba(0,0,0,0.08)
+  static const Color scrim = Color(0x3D000000); // 0.24
+  static const Color trackBg = Color(0x0F000000); // 0.06
+  static const Color switchOffTrack = Color(0x24000000); // 0.14
+  static const Color sheetHandle = Color(0x24000000); // 0.14
+
+  // Apple Accent Blue (Primary Visual Anchor - Rule 4)
+  static const Color appleBlue = Color(0xFF007AFF);
+  static const Color appleBlueSoft = Color(0x1F007AFF); // rgba(0, 122, 255, 0.12)
+  static const Color appleBlueBorder = Color(0x38007AFF); // 0.22
 
   // Coral (Primary)
   static const Color coralFrom = Color(0xFFFF5A36);
@@ -140,7 +149,7 @@ abstract final class WarmPearlGradients {
   static const LinearGradient dockLens = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0x24FF5A36), Color(0x24FF8A3D)],
+    colors: [Color(0x1F007AFF), Color(0x1F007AFF)], // rgba(0, 122, 255, 0.12)
   );
 
   static const RadialGradient urgentRadialOverlay = RadialGradient(
@@ -175,20 +184,20 @@ abstract final class WarmPearlGradients {
   static const LinearGradient stickyBarFade = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0x00F6F4EF), Color(0xEBF6F4EF), Color(0xFAF6F4EF)],
+    colors: [Color(0x00F5F5F7), Color(0xEBF5F5F7), Color(0xFAF5F5F7)],
     stops: [0.0, 0.32, 1.0],
   );
 }
 
 /// BackdropFilter Gaussian blur sigmas.
 abstract final class WarmPearlBlurs {
-  static const double glass = 26.0;
-  static const double dock = 30.0;
-  static const double sheet = 34.0;
-  static const double spotlight = 32.0;
-  static const double toast = 28.0;
-  static const double iconBtn = 20.0;
-  static const double scrim = 8.0;
+  static const double glass = 16.0;
+  static const double dock = 16.0;
+  static const double sheet = 24.0;
+  static const double spotlight = 24.0;
+  static const double toast = 20.0;
+  static const double iconBtn = 16.0;
+  static const double scrim = 6.0;
   static const double orb = 62.0;
 }
 
@@ -263,45 +272,61 @@ abstract final class WarmPearlBorders {
   );
 }
 
-/// Elevation shadows matching Warm Pearl spec CSS variables.
+/// Elevation shadows matching Apple White-Dominant Liquid Glass ambient shadows (Rule 3).
 abstract final class WarmPearlShadows {
   static const List<BoxShadow> glass = [
     BoxShadow(
-      color: Color(0x0F182036),
-      blurRadius: 30,
-      offset: Offset(0, 10),
+      color: Color(0x0D000000), // rgba(0, 0, 0, 0.05)
+      blurRadius: 24,
+      spreadRadius: -4,
+      offset: Offset(0, 8),
+    ),
+    BoxShadow(
+      color: Color(0x08000000), // rgba(0, 0, 0, 0.03)
+      blurRadius: 6,
+      spreadRadius: -1,
+      offset: Offset(0, 2),
     ),
   ];
 
   static const List<BoxShadow> glassSm = [
     BoxShadow(
-      color: Color(0x0F182036),
-      blurRadius: 18,
-      offset: Offset(0, 6),
+      color: Color(0x0A000000), // rgba(0, 0, 0, 0.04)
+      blurRadius: 12,
+      spreadRadius: -2,
+      offset: Offset(0, 4),
     ),
   ];
 
   static const List<BoxShadow> dock = [
     BoxShadow(
-      color: Color(0x1F182036),
-      blurRadius: 40,
-      offset: Offset(0, 16),
+      color: Color(0x0D000000), // rgba(0, 0, 0, 0.05)
+      blurRadius: 24,
+      spreadRadius: -4,
+      offset: Offset(0, 8),
+    ),
+    BoxShadow(
+      color: Color(0x08000000), // rgba(0, 0, 0, 0.03)
+      blurRadius: 6,
+      spreadRadius: -1,
+      offset: Offset(0, 2),
     ),
   ];
 
   static const List<BoxShadow> toast = [
     BoxShadow(
-      color: Color(0x29182036),
-      blurRadius: 40,
-      offset: Offset(0, 16),
+      color: Color(0x12000000),
+      blurRadius: 24,
+      spreadRadius: -4,
+      offset: Offset(0, 8),
     ),
   ];
 
   static const List<BoxShadow> sheet = [
     BoxShadow(
-      color: Color(0x29182036),
-      blurRadius: 48,
-      offset: Offset(0, -18),
+      color: Color(0x14000000),
+      blurRadius: 32,
+      offset: Offset(0, -10),
     ),
   ];
 

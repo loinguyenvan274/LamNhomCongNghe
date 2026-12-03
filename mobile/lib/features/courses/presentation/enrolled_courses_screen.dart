@@ -91,6 +91,7 @@ class _EnrolledCoursesScreenState extends ConsumerState<EnrolledCoursesScreen> {
     final session = ref.watch(authControllerProvider).session;
 
     return RefreshIndicator(
+      edgeOffset: 72,
       onRefresh: _handleSync,
       color: WarmPearlColors.coralFrom,
       backgroundColor: Colors.white,
@@ -98,7 +99,7 @@ class _EnrolledCoursesScreenState extends ConsumerState<EnrolledCoursesScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 120),
+        padding: const EdgeInsets.fromLTRB(14, 78, 14, 120),
         children: [
           coursesAsync.when(
             loading: () => const Center(

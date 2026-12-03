@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +21,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   late final TextEditingController _studentCodeController;
   late final TextEditingController _passwordController;
   bool _obscurePassword = true;
+  bool _autofillHighlight = false;
+  Timer? _flashTimer;
 
   @override
   void initState() {
@@ -29,9 +34,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _studentCodeController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _fillDemoAccount() {
+    _flashTimer?.cancel();
+    setState(() {
+      _studentCodeController.text = '00000000';
+      _passwordController.text = 'matkhau@123';
+      _autofillHighlight = true;
+    });
+    _flashTimer = Timer(const Duration(milliseconds: 550), () {
+      if (mounted) {
+        setState(() => _autofillHighlight = false);
+      }
+    });
   }
 
   Future<void> _handleLogin() async {
@@ -167,15 +187,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ],
 
                       // Student Code input
-                      Container(
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: WarmPearlMotion.smooth,
                         height: 48,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
-                          color: WarmPearlColors.inputBg,
+                          color: _autofillHighlight
+                              ? const Color(0xFFFFF7F4)
+                              : WarmPearlColors.inputBg,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: WarmPearlColors.inputBorder,
-                            width: 1,
+                            color: _autofillHighlight
+                                ? WarmPearlColors.coralBorder
+                                : WarmPearlColors.inputBorder,
+                            width: _autofillHighlight ? 1.4 : 1,
                           ),
                         ),
                         child: Row(
@@ -214,15 +240,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 12),
 
                       // Password input
-                      Container(
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: WarmPearlMotion.smooth,
                         height: 48,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
-                          color: WarmPearlColors.inputBg,
+                          color: _autofillHighlight
+                              ? const Color(0xFFFFF7F4)
+                              : WarmPearlColors.inputBg,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: WarmPearlColors.inputBorder,
-                            width: 1,
+                            color: _autofillHighlight
+                                ? WarmPearlColors.coralBorder
+                                : WarmPearlColors.inputBorder,
+                            width: _autofillHighlight ? 1.4 : 1,
                           ),
                         ),
                         child: Row(
@@ -340,6 +372,103 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Subtle hairline separator
+                      Container(
+                        height: 1,
+                        color: const Color(0x0F000000),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Method 1: Secondary Liquid Glass One-tap Demo Autofill Pill (GEMINI.md Rule #3)
+                      GestureDetector(
+                        onTap: authState.isLoading ? null : _fillDemoAccount,
+                        child: Container(
+                          height: 40,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            boxShadow: WarmPearlShadows.glassSm,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: BackdropFilter(
+                              filter: ui.ImageFilter.blur(
+                                sigmaX: 12,
+                                sigmaY: 12,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xA6FFFFFF), // rgba(255, 255, 255, 0.65)
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 24,
+                                      height: 24,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: WarmPearlColors.coralSoft,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.bolt_rounded,
+                                        size: 15,
+                                        color: WarmPearlColors.coralFrom,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Expanded(
+                                      child: Text(
+                                        'Dùng tài khoản thử nghiệm',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily:
+                                              WarmPearlTypography.displayFont,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: WarmPearlColors.inkPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0x0F000000),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: const Text(
+                                        '00000000',
+                                        style: TextStyle(
+                                          fontFamily:
+                                              WarmPearlTypography.bodyFont,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF6E6E73),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),

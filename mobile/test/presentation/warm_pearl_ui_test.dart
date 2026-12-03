@@ -7,6 +7,7 @@ import 'package:dut_student_notifications/core/presentation/floating_bottom_dock
 import 'package:dut_student_notifications/features/auth/domain/user_session.dart';
 import 'package:dut_student_notifications/features/auth/presentation/auth_controller.dart';
 import 'package:dut_student_notifications/features/auth/presentation/login_screen.dart';
+import 'package:dut_student_notifications/features/courses/domain/course_item.dart';
 import 'package:dut_student_notifications/features/courses/presentation/enrolled_courses_screen.dart';
 import 'package:dut_student_notifications/features/deadlines/domain/deadline_item.dart';
 import 'package:dut_student_notifications/features/deadlines/presentation/deadlines_screen.dart';
@@ -41,10 +42,19 @@ void main() {
       final textFieldWidget = tester.widget<TextField>(studentCodeField);
       expect(textFieldWidget.controller?.text, isEmpty);
       expect(find.text('102230026'), findsNothing);
+
+      // Tapping the one-tap demo pill fills reviewer credentials cleanly
+      expect(find.text('Dùng tài khoản thử nghiệm'), findsOneWidget);
+      await tester.tap(find.text('Dùng tài khoản thử nghiệm'));
+      await tester.pump();
+      expect(tester.widget<TextField>(studentCodeField).controller?.text, '00000000');
+      final passwordField = find.widgetWithText(TextField, 'Mật khẩu sinh viên');
+      expect(tester.widget<TextField>(passwordField).controller?.text, 'matkhau@123');
+      await tester.pump(const Duration(milliseconds: 600));
     });
 
     testWidgets(
-        'FloatingBottomDock renders 4 tabs + detached Spotlight search orb + pending badge',
+        'FloatingBottomDock renders 3 tabs + detached Spotlight search orb + pending badge (no Học phần)',
         (tester) async {
       int selected = 0;
       await tester.pumpWidget(
@@ -62,7 +72,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Bảng tin'), findsOneWidget);
-      expect(find.text('Học phần'), findsOneWidget);
+      expect(find.text('Học phần'), findsNothing);
       expect(find.text('Hạn & Nhắc'), findsOneWidget);
       expect(find.text('Hồ sơ'), findsOneWidget);
       expect(find.text('5'), findsOneWidget); // Badge
@@ -147,6 +157,7 @@ void main() {
                 const AuthState(session: mockSession),
               ),
             ),
+            enrolledCoursesProvider.overrideWith((ref) => Future.value(<CourseItem>[])),
           ],
           child: const MaterialApp(
             home: Scaffold(body: ProfileScreen()),
@@ -159,6 +170,7 @@ void main() {
       expect(find.text('Hồ sơ sinh viên'), findsOneWidget);
       expect(find.text('Cài đặt & Đồng bộ'), findsOneWidget);
       expect(find.byType(HoloStudentPass), findsOneWidget);
+      expect(find.text('Học phần đang học (0)'), findsOneWidget);
       expect(find.text('Trần Văn Kiểm Thử'), findsWidgets);
       expect(find.text('MSSV: 102230001'), findsOneWidget);
       expect(find.text('102230001@sv1.dut.udn.vn'), findsOneWidget);

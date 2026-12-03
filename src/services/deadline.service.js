@@ -33,6 +33,8 @@ class DeadlineService {
     const existing = await this.deadlineRepo.findDuplicateDeadline(targetStudentId, {
       notificationId: data.notification_id || null,
       cleanTitle,
+      itemType,
+      dueDate: data.due_date || null,
     });
 
     if (existing) {
@@ -40,7 +42,7 @@ class DeadlineService {
       if (data.description && !existing.description) existing.description = data.description;
       if (data.notification_id && !existing.notification_id) existing.notification_id = data.notification_id;
       if (data.course_code && !existing.course_code) existing.course_code = data.course_code;
-      if (!existing.item_type) existing.item_type = itemType;
+      existing.item_type = itemType;
       existing.updated_at = new Date().toISOString();
       this._updateDeadlineStatus(existing);
       return this.deadlineRepo.saveDeadline(existing);
@@ -128,7 +130,11 @@ class DeadlineService {
       Array.isArray(student.interested_topics) &&
       student.interested_topics.length > 0
     ) {
-      list = list.filter((d) => matchesInterestedTopics(d, student.interested_topics));
+      list = list.filter((d) => {
+        const isPersonalReminder =
+          d.item_type === 'REMINDER' || (d.title && d.title.startsWith('[Nhắc nhở]'));
+        return isPersonalReminder || matchesInterestedTopics(d, student.interested_topics);
+      });
     }
 
     const seen = new Set();
@@ -136,7 +142,11 @@ class DeadlineService {
     for (const d of list) {
       const cleanTitle = normalizeDeadlineTitle(d.title);
       const typeKey = d.item_type || (d.title && d.title.startsWith('[Nhắc nhở]') ? 'REMINDER' : 'DEADLINE');
-      const key = `${cleanTitle}|${typeKey}`;
+      const dueMinute =
+        typeKey === 'REMINDER' && d.due_date
+          ? String(Math.floor(new Date(d.due_date).getTime() / 60000))
+          : '';
+      const key = `${cleanTitle}|${typeKey}|${dueMinute}`;
       if (seen.has(key)) continue;
       seen.add(key);
       deduped.push(d);

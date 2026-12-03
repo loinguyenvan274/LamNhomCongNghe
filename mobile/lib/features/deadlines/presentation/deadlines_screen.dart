@@ -156,6 +156,7 @@ class _DeadlinesScreenState extends ConsumerState<DeadlinesScreen> {
     final deadlinesAsync = ref.watch(deadlinesListProvider);
 
     return RefreshIndicator(
+      edgeOffset: 72,
       onRefresh: () async => ref.invalidate(deadlinesListProvider),
       color: WarmPearlColors.coralFrom,
       backgroundColor: Colors.white,
@@ -163,7 +164,7 @@ class _DeadlinesScreenState extends ConsumerState<DeadlinesScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 120),
+        padding: const EdgeInsets.fromLTRB(14, 78, 14, 120),
         children: [
           // Section Top Row: Title + Calendar Settings ghost link
           Row(

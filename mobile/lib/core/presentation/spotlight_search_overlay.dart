@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/courses/domain/course_item.dart';
 import '../../features/courses/presentation/enrolled_courses_screen.dart';
 import '../../features/notifications/domain/notification_item.dart';
@@ -55,6 +58,9 @@ class _SpotlightSearchOverlayState
   late final TextEditingController _searchController;
   final FocusNode _focusNode = FocusNode();
   String _currentQuery = '';
+  Timer? _debounce;
+  bool _isSearchingRemote = false;
+  List<NotificationItem>? _remoteResults;
 
   static const List<String> _quickTags = [
     '#HọcTập',
@@ -72,14 +78,57 @@ class _SpotlightSearchOverlayState
     _searchController = TextEditingController(text: _currentQuery);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _focusNode.requestFocus();
+      if (_currentQuery.trim().length >= 2) {
+        _triggerRemoteSearch(_currentQuery);
+      }
     });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _onQueryChanged(String val) {
+    setState(() {
+      _currentQuery = val;
+      if (val.trim().length < 2) {
+        _remoteResults = null;
+        _isSearchingRemote = false;
+      }
+    });
+    _debounce?.cancel();
+    if (val.trim().length >= 2) {
+      _debounce = Timer(const Duration(milliseconds: 350), () {
+        _triggerRemoteSearch(val);
+      });
+    }
+  }
+
+  Future<void> _triggerRemoteSearch(String query) async {
+    final clean = query.trim();
+    if (clean.length < 2) return;
+    final studentId = ref.read(authControllerProvider).session?.studentCode ?? '';
+
+    if (mounted) setState(() => _isSearchingRemote = true);
+    try {
+      final page = await ref.read(notificationRepositoryProvider).fetchNotifications(
+            studentId: studentId,
+            search: clean,
+            limit: 30,
+          );
+      if (mounted && _currentQuery.trim() == clean) {
+        setState(() {
+          _remoteResults = page.items;
+          _isSearchingRemote = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isSearchingRemote = false);
+    }
   }
 
   void _applyTag(String tag) {
@@ -90,6 +139,7 @@ class _SpotlightSearchOverlayState
         TextPosition(offset: tag.length),
       );
     });
+    _triggerRemoteSearch(tag);
   }
 
   @override
@@ -102,8 +152,8 @@ class _SpotlightSearchOverlayState
 
     final queryClean = _currentQuery.trim().toLowerCase();
 
-    // Filter announcements
-    final filteredNotifs = queryClean.isEmpty
+    // Filter announcements (prefer remote PostgreSQL search results to include old news)
+    final localMatches = queryClean.isEmpty
         ? <NotificationItem>[]
         : allNotifs.where((n) {
             final t = n.title.toLowerCase();
@@ -119,6 +169,14 @@ class _SpotlightSearchOverlayState
                 tags.contains(queryClean) ||
                 cat.contains(queryClean);
           }).toList();
+
+    final seenIds = <String>{};
+    final filteredNotifs = <NotificationItem>[];
+    for (final n in [...?_remoteResults, ...localMatches]) {
+      if (seenIds.add(n.id.toString())) {
+        filteredNotifs.add(n);
+      }
+    }
 
     // Filter courses
     final filteredCourses = queryClean.isEmpty
@@ -181,9 +239,7 @@ class _SpotlightSearchOverlayState
                             child: TextField(
                               controller: _searchController,
                               focusNode: _focusNode,
-                              onChanged: (val) {
-                                setState(() => _currentQuery = val);
-                              },
+                              onChanged: _onQueryChanged,
                               style: const TextStyle(
                                 fontFamily: WarmPearlTypography.bodyFont,
                                 fontSize: 14,
@@ -332,7 +388,13 @@ class _SpotlightSearchOverlayState
                           ],
                         ),
                       )
-                    : (filteredCourses.isEmpty && filteredNotifs.isEmpty)
+                    : (_isSearchingRemote && filteredNotifs.isEmpty && filteredCourses.isEmpty)
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: WarmPearlColors.appleBlue,
+                            ),
+                          )
+                        : (filteredCourses.isEmpty && filteredNotifs.isEmpty)
                         ? Center(
                             child: EmptyGlassCard(
                               icon: Icons.search_off_rounded,

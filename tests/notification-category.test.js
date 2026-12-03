@@ -323,4 +323,105 @@ test.describe('Notification Categories Direct PostgreSQL Tests', () => {
     assert.ok(feedCareer.notifications.some((n) => n.id === ingCareer.notification.id));
     assert.ok(feedCareer.notifications.every((n) => n.category === 'CAREER' || n.category_code === 'nghe_nghiep'));
   });
+
+  test('9. Phân trang, lọc trạng thái đọc (UNREAD/READ) và Đánh dấu tất cả đã đọc (read-all)', async () => {
+    const { controller, services } = createServer(pool);
+    const { notificationSvc } = services;
+    await seedStudent(pool, { student_code: '102230099' });
+
+    const created = [];
+    for (let i = 1; i <= 5; i++) {
+      const res = await notificationSvc.ingestNotification({
+        title: `Thông báo phân trang thử nghiệm số ${i}`,
+        content: `Nội dung thông báo số ${i}`,
+        source_channel: 'DUT_GENERAL',
+        published_at: new Date(Date.now() - i * 60000).toISOString(),
+      });
+      created.push(res.notification);
+    }
+
+    const page1 = await controller.listNotifications({ student_id: '102230099', page: '1', limit: '2' });
+    assert.equal(page1.statusCode, 200);
+    assert.equal(page1.body.data.notifications.length, 2);
+    assert.equal(page1.body.data.pagination.page, 1);
+    assert.equal(page1.body.data.pagination.has_more, true);
+
+    const page2 = await controller.listNotifications({ student_id: '102230099', page: '2', limit: '2' });
+    assert.equal(page2.body.data.notifications.length, 2);
+    assert.equal(page2.body.data.pagination.page, 2);
+    assert.notEqual(page1.body.data.notifications[0].id, page2.body.data.notifications[0].id);
+
+    // Đánh dấu 1 tin đã đọc và kiểm tra bộ lọc UNREAD / READ
+    await controller.setReadStatus(created[0].id, { student_id: '102230099', is_read: true });
+    const readOnly = await controller.listNotifications({ student_id: '102230099', read_status: 'READ' });
+    assert.equal(readOnly.body.data.notifications.length, 1);
+    assert.equal(readOnly.body.data.notifications[0].id, created[0].id);
+
+    const unreadOnly = await controller.listNotifications({ student_id: '102230099', read_status: 'UNREAD' });
+    assert.ok(unreadOnly.body.data.notifications.every((n) => n.id !== created[0].id));
+
+    // Đánh dấu tất cả đã đọc
+    const markAllRes = await controller.markAllRead({ student_id: '102230099' });
+    assert.equal(markAllRes.statusCode, 200);
+    assert.equal(markAllRes.body.status, 'success');
+
+    const unreadAfterAll = await controller.listNotifications({ student_id: '102230099', read_status: 'UNREAD' });
+    assert.equal(unreadAfterAll.body.data.notifications.length, 0);
+    assert.equal(unreadAfterAll.body.data.unread_total, 0);
+  });
+
+  test('10. Nhắc cá nhân (REMINDER) không bị ghi đè bởi DEADLINE học vụ và không bị ẩn bởi bộ lọc chủ đề cá nhân hóa', async () => {
+    const { controller, services } = createServer(pool);
+    const { notificationSvc, deadlineSvc } = services;
+    await seedStudent(pool, { student_code: '102230088' });
+
+    // User only follows EVENT notifications in preferences
+    await callApi(controller, {
+      method: 'PUT',
+      url: '/api/v1/students/preferences',
+      body: {
+        student_code: '102230088',
+        is_personalized_enabled: true,
+        interested_topics: ['EVENT'],
+      },
+    });
+
+    const academicNotif = await notificationSvc.ingestNotification({
+      title: 'Thông báo xử lý kết quả học tập học kỳ 2',
+      content: 'Sinh viên nộp đơn cứu xét trước ngày 20/12/2026.',
+      source_channel: 'DUT_TRAINING',
+    });
+
+    // Auto-extracted academic deadline exists for this notification
+    await deadlineSvc.createDeadline({
+      student_id: '102230088',
+      notification_id: academicNotif.notification.id,
+      title: '[Hạn chót] Thông báo xử lý kết quả học tập học kỳ 2',
+      due_date: '2026-12-20T17:00:00Z',
+      item_type: 'DEADLINE',
+    });
+
+    // Now user creates 2 personal reminders on that same notification
+    const t1 = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+    const t2 = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    await controller.createDeadline({
+      student_id: '102230088',
+      notification_id: academicNotif.notification.id,
+      title: 'Thông báo xử lý kết quả học tập học kỳ 2',
+      due_date: t1,
+      item_type: 'REMINDER',
+    });
+    await controller.createDeadline({
+      student_id: '102230088',
+      notification_id: academicNotif.notification.id,
+      title: 'Thông báo xử lý kết quả học tập học kỳ 2',
+      due_date: t2,
+      item_type: 'REMINDER',
+    });
+
+    const listRes = await controller.listDeadlines({ student_id: '102230088' });
+    assert.equal(listRes.statusCode, 200);
+    const reminders = listRes.body.data.filter((d) => d.item_type === 'REMINDER');
+    assert.equal(reminders.length, 2, 'Cả 2 mốc nhắc cá nhân phải được tạo riêng biệt và luôn hiển thị');
+  });
 });

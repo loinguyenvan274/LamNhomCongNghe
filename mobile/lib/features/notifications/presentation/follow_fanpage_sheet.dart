@@ -6,6 +6,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/presentation/app_toast.dart';
 import '../../../core/presentation/warm_pearl_tokens.dart';
 import '../../auth/presentation/auth_controller.dart';
+import 'notification_providers.dart';
 
 /// Shows the Warm Pearl Liquid Glass Follow Fanpage Bottom Sheet.
 Future<void> showFollowFanpageSheet(BuildContext context) {
@@ -113,6 +114,8 @@ class _FollowFanpageSheetState extends ConsumerState<FollowFanpageSheet> {
 
       if (mounted) {
         AppToast.showSuccess(context, 'Đã theo dõi Fanpage thành công!');
+        ref.invalidate(followedFanpagesProvider);
+        ref.invalidate(notificationFeedProvider);
         await _fetchFollowedPages();
       }
     } catch (e) {
@@ -145,6 +148,8 @@ class _FollowFanpageSheetState extends ConsumerState<FollowFanpageSheet> {
 
       if (mounted) {
         AppToast.showSuccess(context, 'Đã hủy theo dõi $pageName');
+        ref.invalidate(followedFanpagesProvider);
+        ref.invalidate(notificationFeedProvider);
         await _fetchFollowedPages();
       }
     } catch (_) {

@@ -10,15 +10,21 @@ class NotificationRepositoryImpl implements NotificationRepository {
   @override
   Future<NotificationPage> fetchNotifications({
     int page = 1,
-    int limit = 50,
+    int limit = 20,
     String? studentId,
     String? sourceChannel,
+    String? categories,
+    String? search,
+    String? readStatus,
   }) {
     return _apiService.fetchNotifications(
       page: page,
       limit: limit,
       studentId: studentId,
       sourceChannel: sourceChannel,
+      categories: categories,
+      search: search,
+      readStatus: readStatus,
     );
   }
 
@@ -34,6 +40,11 @@ class NotificationRepositoryImpl implements NotificationRepository {
     String? studentId,
   }) {
     return _apiService.setReadStatus(id, isRead: isRead, studentId: studentId);
+  }
+
+  @override
+  Future<void> markAllAsRead({required String studentId}) {
+    return _apiService.markAllAsRead(studentId: studentId);
   }
 
   @override
