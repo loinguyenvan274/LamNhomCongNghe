@@ -42,6 +42,15 @@ void main() {
       final textFieldWidget = tester.widget<TextField>(studentCodeField);
       expect(textFieldWidget.controller?.text, isEmpty);
       expect(find.text('102230026'), findsNothing);
+
+      // Tapping the one-tap demo pill fills reviewer credentials cleanly
+      expect(find.text('Dùng tài khoản thử nghiệm'), findsOneWidget);
+      await tester.tap(find.text('Dùng tài khoản thử nghiệm'));
+      await tester.pump();
+      expect(tester.widget<TextField>(studentCodeField).controller?.text, '00000000');
+      final passwordField = find.widgetWithText(TextField, 'Mật khẩu sinh viên');
+      expect(tester.widget<TextField>(passwordField).controller?.text, 'matkhau@123');
+      await tester.pump(const Duration(milliseconds: 600));
     });
 
     testWidgets(
