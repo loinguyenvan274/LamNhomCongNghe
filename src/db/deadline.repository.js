@@ -34,18 +34,44 @@ class DeadlineRepository {
       : (poolOrDb ? createDbAdapter(poolOrDb) : defaultDb);
   }
 
-  async findDuplicateDeadline(studentUuid, { notificationId = null, cleanTitle = '' } = {}, client = null) {
+  async findDuplicateDeadline(
+    studentUuid,
+    { notificationId = null, cleanTitle = '', itemType = null, dueDate = null } = {},
+    client = null
+  ) {
     if (!isUuid(studentUuid)) return null;
     const runner = client || this.db;
     const { rows } = await runner.query(
       'SELECT * FROM deadlines WHERE student_id = $1::uuid ORDER BY created_at ASC',
       [studentUuid]
     );
+    const targetDueMs = dueDate ? new Date(dueDate).getTime() : null;
+
     for (const raw of rows) {
       const d = normalizeDeadlineRow(raw);
+      const existingType =
+        d.item_type || (d.title && d.title.startsWith('[Nhắc nhở]') ? 'REMINDER' : 'DEADLINE');
+      if (itemType && existingType !== itemType) {
+        continue;
+      }
+
       const dCleanTitle = normalizeDeadlineTitle(d.title);
       const sameNotif = notificationId && d.notification_id && d.notification_id === notificationId;
       const sameTitle = cleanTitle && dCleanTitle === cleanTitle;
+
+      // Personal reminders on the same notification can have multiple distinct milestones
+      if (itemType === 'REMINDER') {
+        const existingDueMs = d.due_date ? new Date(d.due_date).getTime() : null;
+        const sameTime =
+          targetDueMs !== null &&
+          existingDueMs !== null &&
+          Math.abs(existingDueMs - targetDueMs) < 60000;
+        if ((sameNotif || sameTitle) && sameTime) {
+          return d;
+        }
+        continue;
+      }
+
       if (sameNotif || sameTitle) {
         return d;
       }

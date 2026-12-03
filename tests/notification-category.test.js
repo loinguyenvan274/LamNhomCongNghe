@@ -369,4 +369,59 @@ test.describe('Notification Categories Direct PostgreSQL Tests', () => {
     assert.equal(unreadAfterAll.body.data.notifications.length, 0);
     assert.equal(unreadAfterAll.body.data.unread_total, 0);
   });
+
+  test('10. Nhắc cá nhân (REMINDER) không bị ghi đè bởi DEADLINE học vụ và không bị ẩn bởi bộ lọc chủ đề cá nhân hóa', async () => {
+    const { controller, services } = createServer(pool);
+    const { notificationSvc, deadlineSvc } = services;
+    await seedStudent(pool, { student_code: '102230088' });
+
+    // User only follows EVENT notifications in preferences
+    await callApi(controller, {
+      method: 'PUT',
+      url: '/api/v1/students/preferences',
+      body: {
+        student_code: '102230088',
+        is_personalized_enabled: true,
+        interested_topics: ['EVENT'],
+      },
+    });
+
+    const academicNotif = await notificationSvc.ingestNotification({
+      title: 'Thông báo xử lý kết quả học tập học kỳ 2',
+      content: 'Sinh viên nộp đơn cứu xét trước ngày 20/12/2026.',
+      source_channel: 'DUT_TRAINING',
+    });
+
+    // Auto-extracted academic deadline exists for this notification
+    await deadlineSvc.createDeadline({
+      student_id: '102230088',
+      notification_id: academicNotif.notification.id,
+      title: '[Hạn chót] Thông báo xử lý kết quả học tập học kỳ 2',
+      due_date: '2026-12-20T17:00:00Z',
+      item_type: 'DEADLINE',
+    });
+
+    // Now user creates 2 personal reminders on that same notification
+    const t1 = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+    const t2 = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    await controller.createDeadline({
+      student_id: '102230088',
+      notification_id: academicNotif.notification.id,
+      title: 'Thông báo xử lý kết quả học tập học kỳ 2',
+      due_date: t1,
+      item_type: 'REMINDER',
+    });
+    await controller.createDeadline({
+      student_id: '102230088',
+      notification_id: academicNotif.notification.id,
+      title: 'Thông báo xử lý kết quả học tập học kỳ 2',
+      due_date: t2,
+      item_type: 'REMINDER',
+    });
+
+    const listRes = await controller.listDeadlines({ student_id: '102230088' });
+    assert.equal(listRes.statusCode, 200);
+    const reminders = listRes.body.data.filter((d) => d.item_type === 'REMINDER');
+    assert.equal(reminders.length, 2, 'Cả 2 mốc nhắc cá nhân phải được tạo riêng biệt và luôn hiển thị');
+  });
 });
