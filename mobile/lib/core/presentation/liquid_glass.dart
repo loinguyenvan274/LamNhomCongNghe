@@ -1,4 +1,4 @@
-﻿import 'dart:ui' as ui;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -83,7 +83,7 @@ class LiquidGlassContainer extends StatelessWidget {
     required this.child,
     this.borderRadius = WarmPearlRadii.glassCard,
     this.blurSigma = WarmPearlBlurs.glass,
-    this.opacity = 0.58,
+    this.opacity = 0.42,
     this.borderOpacity = 0.85,
     this.padding,
     this.margin,

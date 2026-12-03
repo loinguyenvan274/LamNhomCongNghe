@@ -45,8 +45,15 @@ class FloatingBottomDock extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: WarmPearlColors.dockBg,
                       borderRadius: BorderRadius.circular(999),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0x6BFFFFFF),
+                          Color(0x33FFFFFF),
+                        ],
+                      ),
                       border: Border.all(
                         color: WarmPearlColors.outerHairline,
                         width: 1,
@@ -271,7 +278,14 @@ class _SpotlightGlassOrbState extends State<_SpotlightGlassOrb> {
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: WarmPearlColors.dockBg,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x6BFFFFFF),
+                      Color(0x33FFFFFF),
+                    ],
+                  ),
                   border: Border.all(
                     color: WarmPearlColors.outerHairline,
                     width: 1,

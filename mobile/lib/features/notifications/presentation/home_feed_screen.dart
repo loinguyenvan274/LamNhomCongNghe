@@ -689,9 +689,19 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
+                            gradient: hasSourcesSelected
+                                ? null
+                                : const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Color(0x6BFFFFFF),
+                                      Color(0x33FFFFFF),
+                                    ],
+                                  ),
                             color: hasSourcesSelected
                                 ? WarmPearlColors.appleBlueSoft
-                                : const Color(0xBFFFFFFF),
+                                : null,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: hasSourcesSelected
@@ -769,9 +779,19 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                       horizontal: activeFilterCount > 0 ? 11 : 10,
                     ),
                     decoration: BoxDecoration(
+                      gradient: activeFilterCount > 0
+                          ? null
+                          : const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0x6BFFFFFF),
+                                Color(0x33FFFFFF),
+                              ],
+                            ),
                       color: activeFilterCount > 0
                           ? WarmPearlColors.appleBlueSoft
-                          : const Color(0xBFFFFFFF),
+                          : null,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: activeFilterCount > 0
@@ -819,10 +839,15 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
 
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (sheetCtx) {
-        return StatefulBuilder(
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: StatefulBuilder(
           builder: (ctx, setSheetState) {
             return Consumer(
               builder: (context, sheetRef, _) {
@@ -1206,6 +1231,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
               },
             );
           },
+        ),
+          ),
         );
       },
     );
@@ -1214,10 +1241,15 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   void _openFilterSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (sheetCtx) {
-        return Consumer(
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Consumer(
           builder: (context, sheetRef, _) {
             final readStatusFilter = sheetRef.watch(readStatusFilterProvider);
             final selectedTopics =
@@ -1498,6 +1530,8 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
               ),
             );
           },
+        ),
+          ),
         );
       },
     );
@@ -1552,13 +1586,29 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
   ) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
-        return Container(
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(26)),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: WarmPearlBlurs.sheet,
+                  sigmaY: WarmPearlBlurs.sheet,
+                ),
+                child: Container(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           decoration: const BoxDecoration(
             color: WarmPearlColors.sheetBg,
             borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            border: Border(
+              top: BorderSide(color: WarmPearlColors.outerHairline),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1621,6 +1671,10 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 },
               ),
             ],
+          ),
+        ),
+              ),
+            ),
           ),
         );
       },

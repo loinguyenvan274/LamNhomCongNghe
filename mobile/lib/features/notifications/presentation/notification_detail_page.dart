@@ -831,8 +831,8 @@ class _DetailLiquidGlassCircleButton extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Color(0xB8FFFFFF),
-                    Color(0x78FFFFFF),
+                    Color(0x6BFFFFFF),
+                    Color(0x33FFFFFF),
                   ],
                 ),
                 border: Border.all(
@@ -913,8 +913,8 @@ class _DetailLiquidGlassCapsule extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0xB8FFFFFF),
-                  Color(0x78FFFFFF),
+                  Color(0x6BFFFFFF),
+                  Color(0x33FFFFFF),
                 ],
               ),
               border: Border.all(

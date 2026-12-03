@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Tint presets for 2-column course tiles and semantic accents.
 enum CourseTint {
@@ -25,29 +25,29 @@ abstract final class WarmPearlColors {
   static const Color orbMint = Color(0x28A6F0DC);
   static const Color orbViolet = Color(0x28C9C3FF);
 
-  // 2. Bề mặt kính & Viền tương phản kép (Rule 2: Dual-Rim Border)
-  static const Color glassBg = Color(0xBFFFFFFF); // rgba(255,255,255,0.75)
-  static const Color glassBgStrong = Color(0xCCFFFFFF); // 0.80
-  static const Color glassBgSubtle = Color(0x8FFFFFFF); // 0.56
-  static const Color outerHairline = Color(0x0F000000); // rgba(0,0,0,0.06)
-  static const Color outerHairlineStrong = Color(0x14000000); // rgba(0,0,0,0.08)
-  static const Color innerHighlight = Color(0xF2FFFFFF); // rgba(255,255,255,0.95)
-  static const Color glassBorder = Color(0x0F000000); // 1px solid rgba(0,0,0,0.06)
-  static const Color glassBorderStrong = Color(0x14000000); // 1px solid rgba(0,0,0,0.08)
-  static const Color glassBorderShell = Color(0xF2FFFFFF); // 0.95
-  static const Color glassBorderSoft = Color(0x0F000000); // 0.06
-  static const Color glassDivider = Color(0x12000000); // 0.07
+  // 2. Bề mặt kính & Viền tương phản kép (Rule 2: Dual-Rim Border — Crystal-clear translucent glass)
+  static const Color glassBg = Color(0x61FFFFFF); // rgba(255,255,255,0.38)
+  static const Color glassBgStrong = Color(0x75FFFFFF); // 0.46
+  static const Color glassBgSubtle = Color(0x42FFFFFF); // 0.26
+  static const Color outerHairline = Color(0x14000000); // rgba(0,0,0,0.08)
+  static const Color outerHairlineStrong = Color(0x1A000000); // rgba(0,0,0,0.10)
+  static const Color innerHighlight = Color(0xFAFFFFFF); // rgba(255,255,255,0.98)
+  static const Color glassBorder = Color(0x14000000); // 1px solid rgba(0,0,0,0.08)
+  static const Color glassBorderStrong = Color(0x1A000000); // 1px solid rgba(0,0,0,0.10)
+  static const Color glassBorderShell = Color(0xF5FFFFFF); // 0.96
+  static const Color glassBorderSoft = Color(0x12000000); // 0.07
+  static const Color glassDivider = Color(0x14000000); // 0.08
 
   // Component Surfaces
-  static const Color topPillBg = Color(0xBFFFFFFF); // rgba(255,255,255,0.75)
-  static const Color ghostBtnBg = Color(0xBFFFFFFF); // 0.75
-  static const Color segSwitcherBg = Color(0xBFFFFFFF); // 0.75
-  static const Color filterPillBg = Color(0xCCFFFFFF); // 0.80
+  static const Color topPillBg = Color(0x52FFFFFF); // rgba(255,255,255,0.32)
+  static const Color ghostBtnBg = Color(0x59FFFFFF); // 0.35
+  static const Color segSwitcherBg = Color(0x59FFFFFF); // 0.35
+  static const Color filterPillBg = Color(0x61FFFFFF); // 0.38
   static const Color chipBg = Color(0xFFFFFFFF); // #FFFFFF solid on #F5F5F7
-  static const Color dockBg = Color(0xBFFFFFFF); // rgba(255,255,255,0.75)
-  static const Color toastBg = Color(0xEBFFFFFF); // 0.92
-  static const Color sheetBg = Color(0xF5FFFFFF); // 0.96
-  static const Color spotlightBg = Color(0xDCF5F5F7); // 0.86
+  static const Color dockBg = Color(0x4DFFFFFF); // rgba(255,255,255,0.30)
+  static const Color toastBg = Color(0xD6FFFFFF); // 0.84
+  static const Color sheetBg = Color(0xBFFFFFFF); // 0.75 frosted sheet glass
+  static const Color spotlightBg = Color(0xCCFFFFFF); // 0.80
   static const Color spotlightInputBg = Color(0xFFFFFFFF); // #FFFFFF
   static const Color inputBg = Color(0xFFFFFFFF); // #FFFFFF
   static const Color inputBorder = Color(0x14000000); // rgba(0,0,0,0.08)
@@ -191,13 +191,13 @@ abstract final class WarmPearlGradients {
 
 /// BackdropFilter Gaussian blur sigmas.
 abstract final class WarmPearlBlurs {
-  static const double glass = 24.0;
-  static const double dock = 24.0;
-  static const double sheet = 30.0;
-  static const double spotlight = 28.0;
-  static const double toast = 24.0;
-  static const double iconBtn = 20.0;
-  static const double scrim = 8.0;
+  static const double glass = 16.0;
+  static const double dock = 16.0;
+  static const double sheet = 24.0;
+  static const double spotlight = 24.0;
+  static const double toast = 20.0;
+  static const double iconBtn = 16.0;
+  static const double scrim = 6.0;
   static const double orb = 62.0;
 }
 
