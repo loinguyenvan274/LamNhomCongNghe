@@ -424,4 +424,55 @@ test.describe('Notification Categories Direct PostgreSQL Tests', () => {
     const reminders = listRes.body.data.filter((d) => d.item_type === 'REMINDER');
     assert.equal(reminders.length, 2, 'Cả 2 mốc nhắc cá nhân phải được tạo riêng biệt và luôn hiển thị');
   });
+
+  test('11. Bảng tin luôn sắp xếp chặt chẽ theo thời gian mới nhất -> cũ nhất (published_at DESC)', async () => {
+    const { services } = createServer(pool);
+    const { notificationSvc } = services;
+    await seedStudent(pool, {
+      student_code: '102230077',
+      is_personalized_enabled: true,
+      interested_topics: ['EVENT'],
+    });
+
+    // Tin khẩn cấp nhưng cũ (tháng 9) không được phép nhảy lên trước tin tháng 12
+    const oldEmergency = await notificationSvc.ingestNotification({
+      title: '[KHẨN] Thông báo nghỉ bù cũ từ tháng 9',
+      content: 'Nghỉ học đột xuất ngày 24/09/2026.',
+      source_channel: 'DUT_TRAINING',
+      published_at: '2026-09-24T08:00:00.000Z',
+    });
+
+    // Tin phù hợp chủ đề EVENT nhưng cũ hơn (01/12)
+    const olderEvent = await notificationSvc.ingestNotification({
+      title: 'Ngày hội sinh viên Bách Khoa 01/12',
+      content: 'Hoạt động ngoại khóa đầu tháng 12.',
+      source_channel: 'DUT_STUDENT_AFFAIRS',
+      published_at: '2026-12-01T08:00:00.000Z',
+    });
+
+    // Tin mới nhất (04/12), khác chủ đề quan tâm của sinh viên
+    const newestAcademic = await notificationSvc.ingestNotification({
+      title: 'Thông báo lịch đăng ký học phần mới nhất 04/12',
+      content: 'Phòng Đào tạo mở cổng đăng ký.',
+      source_channel: 'DUT_TRAINING',
+      published_at: '2026-12-04T09:00:00.000Z',
+    });
+
+    const feedRes = await notificationSvc.getFeedNotifications({
+      student_id: '102230077',
+      categories: 'ALL',
+      limit: 10,
+    });
+
+    const ids = feedRes.notifications.map((n) => n.id);
+    const idxNewest = ids.indexOf(newestAcademic.notification.id);
+    const idxOlderEvent = ids.indexOf(olderEvent.notification.id);
+    const idxOldEmergency = ids.indexOf(oldEmergency.notification.id);
+
+    assert.ok(idxNewest !== -1 && idxOlderEvent !== -1 && idxOldEmergency !== -1);
+    assert.ok(
+      idxNewest < idxOlderEvent && idxOlderEvent < idxOldEmergency,
+      `Kỳ vọng thứ tự thời gian giảm dần (newest=${idxNewest}, olderEvent=${idxOlderEvent}, oldEmergency=${idxOldEmergency})`
+    );
+  });
 });

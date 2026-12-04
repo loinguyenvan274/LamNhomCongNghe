@@ -206,7 +206,7 @@ class NotificationRepository {
   async listByChannels(channels = [], client = null) {
     const runner = client || this.db;
     const { rows } = await runner.query(
-      'SELECT * FROM notifications WHERE source_channel::text = ANY($1::text[]) ORDER BY published_at DESC',
+      'SELECT * FROM notifications WHERE source_channel::text = ANY($1::text[]) ORDER BY published_at DESC, created_at DESC',
       [channels]
     );
     return rows.map(normalizeNotificationRow);
@@ -215,7 +215,7 @@ class NotificationRepository {
   async listAllNotifications(client = null) {
     const runner = client || this.db;
     const { rows } = await runner.query(
-      'SELECT * FROM notifications ORDER BY is_emergency DESC, published_at DESC'
+      'SELECT * FROM notifications ORDER BY published_at DESC, created_at DESC'
     );
     return rows.map(normalizeNotificationRow);
   }
@@ -233,7 +233,7 @@ class NotificationRepository {
          LEFT JOIN student_notifications sn
            ON sn.notification_id = n.id AND sn.student_id = $3::uuid
          WHERE n.course_code = $1 OR n.tags ? $2
-         ORDER BY n.published_at DESC`,
+         ORDER BY n.published_at DESC, n.created_at DESC`,
         params
       );
       return rows.map(normalizeNotificationRow);
@@ -243,7 +243,7 @@ class NotificationRepository {
       `SELECT n.*, FALSE AS is_read, FALSE AS is_acknowledged
        FROM notifications n
        WHERE n.course_code = $1 OR n.tags ? $2
-       ORDER BY n.published_at DESC`,
+       ORDER BY n.published_at DESC, n.created_at DESC`,
       params
     );
     return rows.map(normalizeNotificationRow);

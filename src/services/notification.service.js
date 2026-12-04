@@ -764,24 +764,17 @@ class NotificationService {
       list = list.filter((n) => n.is_emergency || matchesInterestedTopics(n, studentTopics));
     }
 
-    const getTopicMatchScore = (n) => {
-      if (!isPersonalized || studentTopics.length === 0) return 0;
-      return matchesInterestedTopics(n, studentTopics) ? 1 : 0;
+    const toEpochMs = (val) => {
+      if (!val) return 0;
+      const ms = new Date(val).getTime();
+      return Number.isFinite(ms) ? ms : 0;
     };
 
+    // Always sort feed strictly chronologically (newest published_at first; created_at DESC as tie-breaker)
     list.sort((a, b) => {
-      if (a.is_emergency && !b.is_emergency) return -1;
-      if (!a.is_emergency && b.is_emergency) return 1;
-
-      if (sourceTargets.length === 0 && isPersonalized) {
-        const scoreA = getTopicMatchScore(a);
-        const scoreB = getTopicMatchScore(b);
-        if (scoreA !== scoreB) {
-          return scoreB - scoreA;
-        }
-      }
-
-      return new Date(b.published_at) - new Date(a.published_at);
+      const pubDiff = toEpochMs(b.published_at) - toEpochMs(a.published_at);
+      if (pubDiff !== 0) return pubDiff;
+      return toEpochMs(b.created_at) - toEpochMs(a.created_at);
     });
 
     const seenNotif = new Set();

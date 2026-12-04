@@ -11,6 +11,9 @@ import 'package:dut_student_notifications/features/courses/domain/course_item.da
 import 'package:dut_student_notifications/features/courses/presentation/enrolled_courses_screen.dart';
 import 'package:dut_student_notifications/features/deadlines/domain/deadline_item.dart';
 import 'package:dut_student_notifications/features/deadlines/presentation/deadlines_screen.dart';
+import 'package:dut_student_notifications/features/notifications/domain/notification_item.dart';
+import 'package:dut_student_notifications/features/notifications/presentation/home_feed_screen.dart';
+import 'package:dut_student_notifications/features/notifications/presentation/notification_providers.dart';
 import 'package:dut_student_notifications/features/profile/presentation/profile_screen.dart';
 import 'package:dut_student_notifications/features/profile/presentation/widgets/holo_student_pass.dart';
 
@@ -174,6 +177,113 @@ void main() {
       expect(find.text('Trần Văn Kiểm Thử'), findsWidgets);
       expect(find.text('MSSV: 102230001'), findsOneWidget);
       expect(find.text('102230001@sv1.dut.udn.vn'), findsOneWidget);
+    });
+
+    testWidgets(
+        'HomeFeedScreen renders notifications sorted strictly newest to oldest by publishedAt',
+        (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const mockSession = UserSession(
+        studentCode: '102230001',
+        fullName: 'Trần Văn Kiểm Thử',
+        className: '23T_KHDL',
+        faculty: 'Công nghệ thông tin',
+        cohort: 'K2023',
+        token: 'mock-token',
+        schoolEmail: '102230001@sv1.dut.udn.vn',
+      );
+
+      final outOfOrderItems = [
+        NotificationItem(
+          id: 'old-emergency',
+          title: 'Tin cũ tháng 9',
+          content: 'Nội dung cũ tháng 9',
+          summary: 'Tóm tắt tháng 9',
+          priority: 'URGENT',
+          priorityScore: 90,
+          scopeType: 'GLOBAL',
+          sourceType: 'DUT_TRAINING',
+          sourceChannel: 'DUT_TRAINING',
+          publishedAt: DateTime.utc(2026, 9, 24, 8),
+          isRead: true,
+          isPinned: false,
+          isEmergency: true,
+          tags: const [],
+        ),
+        NotificationItem(
+          id: 'newest-item',
+          title: 'Tin mới nhất 04/12',
+          content: 'Nội dung 04/12',
+          summary: 'Tóm tắt 04/12',
+          priority: 'NORMAL',
+          priorityScore: 30,
+          scopeType: 'GLOBAL',
+          sourceType: 'DUT_TRAINING',
+          sourceChannel: 'DUT_TRAINING',
+          publishedAt: DateTime.utc(2026, 12, 4, 8),
+          isRead: false,
+          isPinned: false,
+          tags: const [],
+        ),
+        NotificationItem(
+          id: 'mid-item',
+          title: 'Tin giữa 01/12',
+          content: 'Nội dung 01/12',
+          summary: 'Tóm tắt 01/12',
+          priority: 'NORMAL',
+          priorityScore: 40,
+          scopeType: 'GLOBAL',
+          sourceType: 'DUT_GENERAL',
+          sourceChannel: 'DUT_GENERAL',
+          publishedAt: DateTime.utc(2026, 12, 1, 8),
+          isRead: false,
+          isPinned: false,
+          tags: const [],
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(
+              () => AuthControllerMock(const AuthState(session: mockSession)),
+            ),
+            followedFanpagesProvider.overrideWith((ref) => Future.value(const [])),
+            studentInterestedTopicsProvider
+                .overrideWith((ref) => Future.value(const [])),
+            notificationFeedProvider.overrideWith(
+              (ref) => Future.value(
+                NotificationPage(
+                  items: outOfOrderItems,
+                  page: 1,
+                  totalPages: 1,
+                  total: outOfOrderItems.length,
+                  unreadTotal: 2,
+                  hasMore: false,
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(body: HomeFeedScreen()),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final yNewest = tester.getTopLeft(find.text('Tin mới nhất 04/12')).dy;
+      final yMid = tester.getTopLeft(find.text('Tin giữa 01/12')).dy;
+      final yOld = tester.getTopLeft(find.text('Tin cũ tháng 9')).dy;
+
+      expect(yNewest, lessThan(yMid));
+      expect(yMid, lessThan(yOld));
     });
   });
 }

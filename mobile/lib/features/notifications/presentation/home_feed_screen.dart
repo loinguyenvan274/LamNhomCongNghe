@@ -363,6 +363,19 @@ class _HomeFeedScreenState extends ConsumerState<HomeFeedScreen> {
                 }
               }
 
+              // Ensure feed cards always display strictly newest -> oldest by publishedAt
+              final indexMap = <String, int>{};
+              for (var i = 0; i < items.length; i++) {
+                indexMap[items[i].id.toString()] = i;
+              }
+              items.sort((a, b) {
+                final timeCmp = b.publishedAt.compareTo(a.publishedAt);
+                if (timeCmp != 0) return timeCmp;
+                return (indexMap[a.id.toString()] ?? 0).compareTo(
+                  indexMap[b.id.toString()] ?? 0,
+                );
+              });
+
               // Apply personalized or manual topic filters
               final activeTopicFilterSet = isPersonalizedFilter
                   ? userTopics.map((e) => e.toUpperCase()).toSet()
