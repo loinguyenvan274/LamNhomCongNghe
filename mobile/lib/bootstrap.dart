@@ -1,10 +1,9 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
 import 'app/router.dart';
-import 'core/config/app_config.dart';
 import 'core/notifications/push_notification_service.dart';
 
 Future<void> bootstrap() async {
@@ -20,7 +19,7 @@ Future<void> bootstrap() async {
 
   final container = ProviderContainer();
 
-  if (AppConfig.enableFirebase) {
+  if (!kIsWeb) {
     try {
       await container
           .read(pushNotificationServiceProvider)
@@ -32,7 +31,7 @@ Future<void> bootstrap() async {
             },
           );
     } catch (error, stack) {
-      debugPrint('Firebase bootstrap skipped: $error\n$stack');
+      debugPrint('Push notification bootstrap skipped: $error\n$stack');
     }
   }
 

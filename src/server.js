@@ -36,7 +36,13 @@ function createServer(pgPool = null) {
   const deviceRepository = new DeviceTokenRepository(dbAdapter);
   const pushService = new PushNotificationService({ deviceRepository });
 
-  const deadlineSvc = new DeadlineService({ db: dbAdapter, studentRepo, deadlineRepo });
+  const deadlineSvc = new DeadlineService({
+    db: dbAdapter,
+    studentRepo,
+    deadlineRepo,
+    deviceRepo: deviceRepository,
+    pushService,
+  });
   const calendarSvc = new GoogleCalendarService({ db: dbAdapter, studentRepo, deadlineRepo });
   const notificationSvc = new NotificationService({
     db: dbAdapter,
@@ -130,7 +136,7 @@ async function startServer() {
   }
 
   const PORT = process.env.PORT || 3000;
-  const { server, crawlerMgrSvc } = createServer(pool);
+  const { server, crawlerMgrSvc, services } = createServer(pool);
 
   await new Promise((resolve) => {
     server.listen(PORT, resolve);
@@ -156,7 +162,27 @@ async function startServer() {
     });
   }, 2000);
 
+  let isProcessingEscalation = false;
+  const runEscalationCheck = async () => {
+    if (isProcessingEscalation) return;
+    isProcessingEscalation = true;
+    try {
+      await services.deadlineSvc.processEscalationReminders();
+    } catch (err) {
+      console.warn('Lỗi worker nhắc hạn định kỳ:', err.message);
+    } finally {
+      isProcessingEscalation = false;
+    }
+  };
+
+  setTimeout(runEscalationCheck, 5000);
+  const escalationTimer = setInterval(runEscalationCheck, 30 * 1000);
+  if (typeof escalationTimer.unref === 'function') {
+    escalationTimer.unref();
+  }
+
   const shutdown = async () => {
+    clearInterval(escalationTimer);
     crawlerMgrSvc.stopPeriodicCrawl();
     await new Promise((resolve) => server.close(resolve));
     await closePool();

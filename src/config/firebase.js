@@ -26,7 +26,14 @@ class FirebaseConfigurationError extends Error {
 }
 
 function normalizePrivateKey(value = '') {
-  return String(value).replace(/\\n/g, '\n').trim();
+  let clean = String(value).trim();
+  if (
+    (clean.startsWith('"') && clean.endsWith('"')) ||
+    (clean.startsWith("'") && clean.endsWith("'"))
+  ) {
+    clean = clean.slice(1, -1);
+  }
+  return clean.replace(/\\n/g, '\n').trim();
 }
 
 function hasExplicitServiceAccountEnv() {

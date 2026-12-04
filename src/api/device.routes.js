@@ -6,7 +6,7 @@ function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   });
   res.end(payload === null ? '' : JSON.stringify(payload));
@@ -40,6 +40,15 @@ async function deviceRouter(req, res, controller) {
   const pathname = parsedUrl.pathname;
 
   try {
+    if (req.method === 'GET' && pathname === '/api/devices/status') {
+      const result = await controller.status({
+        student_id: String(parsedUrl.searchParams.get('student_id') || '').trim(),
+        device_id: String(parsedUrl.searchParams.get('device_id') || '').trim(),
+      });
+      sendJson(res, result.statusCode, result.body);
+      return;
+    }
+
     if (req.method === 'POST' && pathname === '/api/devices/register') {
       const result = await controller.register(await readJsonBody(req));
       sendJson(res, result.statusCode, result.body);

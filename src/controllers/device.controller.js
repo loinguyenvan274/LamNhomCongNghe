@@ -2,6 +2,7 @@
 
 const { PushNotificationService } = require('../services/pushNotificationService');
 const { StudentRepository } = require('../db/student.repository');
+const { getFirebaseConfigurationStatus } = require('../config/firebase');
 
 function validateRegistration(payload = {}) {
   const studentId = String(payload.student_id || '').trim();
@@ -79,6 +80,47 @@ class DeviceController {
     const { candidates } = await this._resolveStudentIdentifiers(studentId);
     await this.repository.unregisterDevice(deviceId, candidates);
     return { statusCode: 204, body: null };
+  }
+
+  async status({ student_id = '', device_id = '' } = {}) {
+    const firebaseStatus = getFirebaseConfigurationStatus();
+    let registeredDevicesCount = 0;
+    let currentDevice = null;
+
+    if (student_id) {
+      const { candidates } = await this._resolveStudentIdentifiers(student_id);
+      const devices = await this.repository.listStudentDevices(candidates, { activeOnly: true });
+      registeredDevicesCount = devices.length;
+      if (device_id) {
+        currentDevice = devices.find((d) => d.device_id === device_id) || null;
+      }
+    } else if (device_id) {
+      const found = await this.repository.getActiveByDevice(device_id);
+      if (found) {
+        currentDevice = {
+          id: found.id,
+          device_id: found.device_id,
+          platform: found.platform,
+          target_type: found.target_type,
+          is_active: Boolean(found.is_active),
+          last_seen_at: found.last_seen_at,
+        };
+      }
+    }
+
+    return {
+      statusCode: 200,
+      body: {
+        status: 'success',
+        data: {
+          firebase_configured: firebaseStatus.configured,
+          credential_source: firebaseStatus.credential_source,
+          registered_devices_count: registeredDevicesCount,
+          current_device_active: Boolean(currentDevice && currentDevice.is_active !== false),
+          current_device: currentDevice,
+        },
+      },
+    };
   }
 
   async sendTest(payload = {}) {

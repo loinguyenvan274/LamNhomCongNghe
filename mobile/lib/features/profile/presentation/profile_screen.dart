@@ -14,6 +14,7 @@ import 'widgets/followed_fanpages_card.dart';
 import 'widgets/gcal_settings_card.dart';
 import 'widgets/holo_student_pass.dart';
 import 'widgets/interest_topics_card.dart';
+import 'widgets/push_notifications_settings_card.dart';
 import 'widgets/quick_reminders_settings_card.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -506,6 +507,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
           // 4. Quick Reminders Settings Card
           const QuickRemindersSettingsCard(),
+
+          const SizedBox(height: 12),
+
+          // 5. Push Notifications Mobile Settings Card
+          const PushNotificationsSettingsCard(),
 
           const SizedBox(height: 14),
 
