@@ -162,11 +162,21 @@ async function startServer() {
     });
   }, 2000);
 
-  const escalationTimer = setInterval(() => {
-    services.deadlineSvc.processEscalationReminders().catch((err) => {
+  let isProcessingEscalation = false;
+  const runEscalationCheck = async () => {
+    if (isProcessingEscalation) return;
+    isProcessingEscalation = true;
+    try {
+      await services.deadlineSvc.processEscalationReminders();
+    } catch (err) {
       console.warn('Lỗi worker nhắc hạn định kỳ:', err.message);
-    });
-  }, 15 * 60 * 1000);
+    } finally {
+      isProcessingEscalation = false;
+    }
+  };
+
+  setTimeout(runEscalationCheck, 5000);
+  const escalationTimer = setInterval(runEscalationCheck, 30 * 1000);
   if (typeof escalationTimer.unref === 'function') {
     escalationTimer.unref();
   }

@@ -216,39 +216,72 @@ class DeadlineService {
   }
 
   /**
-   * Worker quét và gửi thông báo nhắc việc leo thang đa tầng (FR-07)
+   * Worker quét và gửi thông báo nhắc việc leo thang đa tầng & báo đúng hạn (FR-07)
+   * - Stage 1..4: nhắc trước hạn (7 ngày, 3 ngày, 24 giờ, 2 giờ)
+   * - Stage 5: báo ĐẾN HẠN ngay khi due_date tới (trong cửa sổ 24 giờ để không spam tin cũ)
    */
   async processEscalationReminders() {
     const triggeredReminders = [];
     const now = Date.now();
+    const DUE_GRACE_MS = 24 * 60 * 60 * 1000;
+    const SHORT_REMINDER_WINDOW_MS = 2.5 * 60 * 60 * 1000;
     const deadlines = await this.deadlineRepo.listNonCompletedDeadlines();
 
     for (const deadline of deadlines) {
       const dueTime = new Date(deadline.due_date).getTime();
-      const hoursRemaining = (dueTime - now) / (1000 * 60 * 60);
+      if (!Number.isFinite(dueTime)) continue;
 
-      if (hoursRemaining <= 0) continue;
+      const msRemaining = dueTime - now;
+      if (msRemaining < -DUE_GRACE_MS) continue;
+
+      const hoursRemaining = msRemaining / (1000 * 60 * 60);
+      const isReminder =
+        deadline.item_type === 'REMINDER' ||
+        String(deadline.title || '').startsWith('[Nhắc nhở]');
+      const createdTime = deadline.created_at
+        ? new Date(deadline.created_at).getTime()
+        : dueTime;
+      const isShortNoticeReminder =
+        isReminder &&
+        Number.isFinite(createdTime) &&
+        dueTime - createdTime <= SHORT_REMINDER_WINDOW_MS;
 
       let currentStage = 0;
       let stageLabel = '';
+      let pushTitle = '';
 
-      if (hoursRemaining <= 2) {
-        currentStage = 4;
-        stageLabel = 'GẤP: Chỉ còn 2 giờ để hoàn thành!';
-      } else if (hoursRemaining <= 24) {
-        currentStage = 3;
-        stageLabel = 'Nhắc nhở: Hạn chót trong vòng 24 giờ tới.';
-      } else if (hoursRemaining <= 72) {
-        currentStage = 2;
-        stageLabel = 'Nhắc nhở: Hạn chót còn 3 ngày.';
-      } else if (hoursRemaining <= 168) {
-        currentStage = 1;
-        stageLabel = 'Thông báo: Hạn chót còn 7 ngày.';
+      if (msRemaining <= 0) {
+        currentStage = 5;
+        stageLabel = isReminder
+          ? 'Đã đến giờ nhắc nhở bạn đã đặt!'
+          : 'ĐẾN HẠN: Hạn chót đã tới, hãy kiểm tra ngay!';
+        pushTitle = isReminder
+          ? `⏰ Đến hạn nhắc: ${deadline.title}`
+          : `⏰ [ĐẾN HẠN] ${deadline.title}`;
+      } else if (!isShortNoticeReminder) {
+        if (hoursRemaining <= 2) {
+          currentStage = 4;
+          stageLabel = 'GẤP: Chỉ còn 2 giờ để hoàn thành!';
+          pushTitle = `⏰ [GẤP] ${deadline.title}`;
+        } else if (hoursRemaining <= 24) {
+          currentStage = 3;
+          stageLabel = 'Nhắc nhở: Hạn chót trong vòng 24 giờ tới.';
+          pushTitle = `🔔 ${deadline.title}`;
+        } else if (hoursRemaining <= 72) {
+          currentStage = 2;
+          stageLabel = 'Nhắc nhở: Hạn chót còn 3 ngày.';
+          pushTitle = `🔔 ${deadline.title}`;
+        } else if (hoursRemaining <= 168) {
+          currentStage = 1;
+          stageLabel = 'Thông báo: Hạn chót còn 7 ngày.';
+          pushTitle = `🔔 ${deadline.title}`;
+        }
       }
 
       if (currentStage > (deadline.reminder_stage_sent || 0)) {
         deadline.reminder_stage_sent = currentStage;
         deadline.updated_at = new Date().toISOString();
+        this._updateDeadlineStatus(deadline);
         await this.deadlineRepo.saveDeadline(deadline);
 
         let pushSentCount = 0;
@@ -263,7 +296,7 @@ class DeadlineService {
               try {
                 await this.pushService.sendToDevice({
                   deviceTokenId: device.id,
-                  title: currentStage >= 4 ? `⏰ [GẤP] ${deadline.title}` : `🔔 ${deadline.title}`,
+                  title: pushTitle,
                   body: stageLabel,
                   data: {
                     deadline_id: deadline.deadline_id,

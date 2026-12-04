@@ -298,4 +298,62 @@ test.describe('DeviceTokenRepository & FCM Direct PostgreSQL Tests', () => {
     assert.equal(sentMessages[0].deviceTokenId, reg.device.id);
     assert.ok(sentMessages[0].title.includes('Nộp báo cáo đồ án'));
   });
+
+  test('Task 6 & FR-07: Nhắc cá nhân (REMINDER) không bắn sớm khi đặt ngắn hạn và bắn Stage 5 đúng lúc đến hạn', async () => {
+    const deviceRepo = new DeviceTokenRepository(pool);
+    const deadlineRepo = new DeadlineRepository(pool);
+    const sentMessages = [];
+    const pushService = {
+      async sendToDevice(payload) {
+        sentMessages.push(payload);
+        return { success: true, message_id: 'projects/test/messages/due-now-01' };
+      },
+    };
+    const deadlineSvc = new DeadlineService({
+      db: pool,
+      deadlineRepo,
+      deviceRepo,
+      pushService,
+    });
+
+    await deviceRepo.registerDevice({
+      student_id: '102230099',
+      target: 'fcm-due-now-token-01',
+      target_type: 'TOKEN',
+      platform: 'ANDROID',
+      device_id: 'due-now-device-01',
+    });
+
+    const seededNotif = await seedNotification(pool, {
+      title: 'Thông báo lịch thi cuối kỳ',
+      source_channel: 'DUT_TRAINING',
+    });
+
+    // 1. Nhắc cá nhân đặt sau 10 phút: chưa đến hạn thì không bắn sớm Stage 4
+    await deadlineSvc.createDeadline({
+      student_id: '102230099',
+      notification_id: seededNotif.id,
+      title: 'Nhắc ngắn hạn 10 phút',
+      item_type: 'REMINDER',
+      due_date: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+    const earlyCheck = await deadlineSvc.processEscalationReminders();
+    assert.equal(earlyCheck.length, 0);
+    assert.equal(sentMessages.length, 0);
+
+    // 2. Nhắc cá nhân vừa đến hạn (trễ 10 giây): phải bắn Stage 5 ngay lập tức
+    await deadlineSvc.createDeadline({
+      student_id: '102230099',
+      notification_id: seededNotif.id,
+      title: 'Nhắc đúng giờ vừa tới hạn',
+      item_type: 'REMINDER',
+      due_date: new Date(Date.now() - 10 * 1000).toISOString(),
+    });
+    const dueCheck = await deadlineSvc.processEscalationReminders();
+    assert.equal(dueCheck.length, 1);
+    assert.equal(dueCheck[0].stage, 5);
+    assert.equal(dueCheck[0].push_sent_count, 1);
+    assert.equal(sentMessages.length, 1);
+    assert.ok(sentMessages[0].title.includes('Đến hạn nhắc'));
+  });
 });

@@ -200,7 +200,12 @@ class DeadlineRepository {
   async listNonCompletedDeadlines(client = null) {
     const runner = client || this.db;
     const { rows } = await runner.query(
-      `SELECT * FROM deadlines WHERE status <> 'COMPLETED' ORDER BY due_date ASC`
+      `SELECT * FROM deadlines
+       WHERE status <> 'COMPLETED'
+         AND COALESCE(reminder_stage_sent, 0) < 5
+         AND due_date >= NOW() - INTERVAL '24 hours'
+         AND due_date <= NOW() + INTERVAL '168 hours'
+       ORDER BY due_date ASC`
     );
     return rows.map(normalizeDeadlineRow);
   }
