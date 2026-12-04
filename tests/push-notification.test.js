@@ -5,12 +5,15 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const { DeviceTokenRepository } = require('../src/db/device-token.repository');
 const { DeviceController } = require('../src/controllers/device.controller');
+const { DeadlineRepository } = require('../src/db/deadline.repository');
+const { DeadlineService } = require('../src/services/deadline.service');
 const { deviceRouter } = require('../src/api/device.routes');
 const { normalizePrivateKey } = require('../src/config/firebase');
 const { PushNotificationService, buildFcmMessage } = require('../src/services/pushNotificationService');
 const {
   createTestPool,
   resetDatabase,
+  seedNotification,
   seedStudent,
   teardownTestPool,
 } = require('./helpers/pg-test-harness');
@@ -225,5 +228,74 @@ test.describe('DeviceTokenRepository & FCM Direct PostgreSQL Tests', () => {
     });
     assert.equal(response.status, 200);
     assert.equal(response.json.data.message_id, 'projects/test/messages/api-test');
+  });
+
+  test('Task 6: GET /api/devices/status trả về trạng thái thiết bị đang hoạt động và cấu hình Firebase', async () => {
+    const repository = new DeviceTokenRepository(pool);
+    const controller = new DeviceController(repository);
+
+    await repository.registerDevice({
+      student_id: '102230099',
+      target: 'fid-status-check-12345',
+      target_type: 'FID',
+      platform: 'ANDROID',
+      device_id: 'pixel-9-pro',
+    });
+
+    const statusRes = await callApi(controller, {
+      method: 'GET',
+      url: '/api/devices/status?student_id=102230099&device_id=pixel-9-pro',
+    });
+    assert.equal(statusRes.status, 200);
+    assert.equal(typeof statusRes.json.data.firebase_configured, 'boolean');
+    assert.equal(statusRes.json.data.registered_devices_count, 1);
+    assert.equal(statusRes.json.data.current_device_active, true);
+    assert.equal(statusRes.json.data.current_device.device_id, 'pixel-9-pro');
+  });
+
+  test('Task 6 & FR-07: DeadlineService.processEscalationReminders gửi push tới thiết bị đang hoạt động', async () => {
+    const deviceRepo = new DeviceTokenRepository(pool);
+    const deadlineRepo = new DeadlineRepository(pool);
+    const sentMessages = [];
+    const pushService = {
+      async sendToDevice(payload) {
+        sentMessages.push(payload);
+        return { success: true, message_id: 'projects/test/messages/deadline-01' };
+      },
+    };
+    const deadlineSvc = new DeadlineService({
+      db: pool,
+      deadlineRepo,
+      deviceRepo,
+      pushService,
+    });
+
+    const reg = await deviceRepo.registerDevice({
+      student_id: '102230099',
+      target: 'fcm-escalation-token-01',
+      target_type: 'TOKEN',
+      platform: 'ANDROID',
+      device_id: 'escalation-device-01',
+    });
+
+    const seededNotif = await seedNotification(pool, {
+      title: 'Thông báo nộp báo cáo đồ án',
+      source_channel: 'DUT_TRAINING',
+    });
+
+    await deadlineSvc.createDeadline({
+      student_id: '102230099',
+      notification_id: seededNotif.id,
+      title: 'Nộp báo cáo đồ án',
+      due_date: new Date(Date.now() + 90 * 60 * 1000).toISOString(),
+    });
+
+    const reminders = await deadlineSvc.processEscalationReminders();
+    assert.equal(reminders.length, 1);
+    assert.equal(reminders[0].stage, 4);
+    assert.equal(reminders[0].push_sent_count, 1);
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].deviceTokenId, reg.device.id);
+    assert.ok(sentMessages[0].title.includes('Nộp báo cáo đồ án'));
   });
 });

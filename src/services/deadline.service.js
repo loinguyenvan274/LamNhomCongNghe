@@ -11,10 +11,19 @@ const { detectNotificationCategory, matchesInterestedTopics } = require('./class
 const { NotFoundError } = require('../utils/errors');
 
 class DeadlineService {
-  constructor({ pool = null, db = null, studentRepo = null, deadlineRepo = null } = {}) {
+  constructor({
+    pool = null,
+    db = null,
+    studentRepo = null,
+    deadlineRepo = null,
+    deviceRepo = null,
+    pushService = null,
+  } = {}) {
     this.db = db || (pool ? createDbAdapter(pool) : defaultDb);
     this.studentRepo = studentRepo || new StudentRepository(this.db);
     this.deadlineRepo = deadlineRepo || new DeadlineRepository(this.db);
+    this.deviceRepo = deviceRepo;
+    this.pushService = pushService;
   }
 
   /**
@@ -242,6 +251,39 @@ class DeadlineService {
         deadline.updated_at = new Date().toISOString();
         await this.deadlineRepo.saveDeadline(deadline);
 
+        let pushSentCount = 0;
+        if (this.deviceRepo && this.pushService) {
+          try {
+            const student = await this.studentRepo.resolveStudent(deadline.student_id).catch(() => null);
+            const targetIds = Array.from(
+              new Set([deadline.student_id, student?.id, student?.student_code].filter(Boolean))
+            );
+            const devices = await this.deviceRepo.listStudentDevices(targetIds, { activeOnly: true });
+            for (const device of devices) {
+              try {
+                await this.pushService.sendToDevice({
+                  deviceTokenId: device.id,
+                  title: currentStage >= 4 ? `⏰ [GẤP] ${deadline.title}` : `🔔 ${deadline.title}`,
+                  body: stageLabel,
+                  data: {
+                    deadline_id: deadline.deadline_id,
+                    notification_id: deadline.notification_id || '',
+                    stage: String(currentStage),
+                    item_type: deadline.item_type || 'DEADLINE',
+                  },
+                });
+                pushSentCount += 1;
+              } catch (pushErr) {
+                if (pushErr?.code !== 'FCM_NOT_CONFIGURED') {
+                  console.warn(`Lỗi gửi push nhắc hạn tới thiết bị ${device.device_id}:`, pushErr.message);
+                }
+              }
+            }
+          } catch (lookupErr) {
+            console.warn('Lỗi truy vấn thiết bị cho nhắc hạn:', lookupErr.message);
+          }
+        }
+
         triggeredReminders.push({
           deadline_id: deadline.deadline_id,
           student_id: deadline.student_id,
@@ -250,6 +292,7 @@ class DeadlineService {
           stage_label: stageLabel,
           hours_remaining: Math.round(hoursRemaining * 10) / 10,
           due_date: deadline.due_date,
+          push_sent_count: pushSentCount,
         });
       }
     }
